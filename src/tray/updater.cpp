@@ -1,5 +1,6 @@
 #include "updater.h"
 #include "installer_file.h"
+#include "update_task.h"
 
 #include "../common/diagnostics.h"
 #include "../common/product.h"
@@ -7,9 +8,11 @@
 #include "../common/update_manifest.h"
 
 #include <shellapi.h>
-#include <shlobj.h>
 #include <winhttp.h>
+#include <atomic>
+#include <iterator>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -28,8 +31,22 @@ namespace
     constexpr size_t kMaxManifestBytes = 4 * 1024;
     constexpr size_t kMaxInstallerBytes = 64 * 1024 * 1024;
 
+    // The update task is started again for a version still not installed
+    // (it failed: offline, the download broken) at most this often, unless
+    // "Update now" asks.
+    constexpr ULONGLONG kStartTaskMinGapMs = 60 * 60 * 1000;
+    // How long the update task waits for the installer.
+    constexpr DWORD kInstallerTimeoutMs = 20 * 60 * 1000;
+    constexpr wchar_t kUninstallKey[] =
+        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{36ABD995-0287-4300-A3EF-2D60D7EECFA9}_is1";
+    // What the update task did last, readable by every user (HKLM).
+    constexpr wchar_t kMachineKey[] = L"SOFTWARE\\PredictiveInput";
+    constexpr wchar_t kLastUpdateValue[] = L"LastUpdate";
+
     std::mutex g_mutex;
-    std::optional<UpdateManifest::Info> g_offered;
+    // The version the update task was last started for, and when.
+    std::string g_startedFor;
+    ULONGLONG g_startedAt = 0;
     // Signaled by CheckSoon: the checking thread checks at once.
     HANDLE g_checkNow = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
@@ -111,43 +128,94 @@ namespace
         return info;
     }
 
-    // Where downloads go (each into a folder of its own: installer_file.h).
-    std::wstring DataFolder()
+    std::wstring OwnPath();
+
+    // Where the update task puts a download (each into a folder of its own:
+    // installer_file.h): "updates" in the install folder, which is always
+    // directly under Program Files, so only administrators can write there.
+    // Not the system account's own profile: it lies under System32, which
+    // Windows redirects for 32-bit programs, and Inno Setup's installer is
+    // one - it couldn't find its own file there ("failed to initialize").
+    std::wstring UpdateFolder()
     {
-        wchar_t *folder = nullptr;
-        std::wstring path;
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &folder)))
-            path = std::wstring(folder) + L"\\PredictiveInput";
-        CoTaskMemFree(folder);
-        return path;
+        std::wstring own = OwnPath();
+        size_t slash = own.find_last_of(L'\\');
+        return slash == std::wstring::npos ? L"" : own.substr(0, slash) + L"\\updates";
     }
 
-    // The installer this tray downloaded and checked, locked until it runs
-    // (installer_file.h).
-    std::optional<InstallerFile::Locked> g_verified;
-    // The last download failed (DownloadResult).
-    bool g_downloadFailed = false;
-
-    // Downloads and checks the installer this manifest names; posts
-    // doneMessage when done (the result: DownloadResult).
-    void DownloadInstaller(HWND hwnd, UINT doneMessage, const UpdateManifest::Info &info)
+    bool IsElevated()
     {
-        std::string bytes;
-        std::optional<InstallerFile::Locked> installer;
-        if (Fetch(Widen(info.url), kMaxInstallerBytes, bytes) && UpdateManifest::Sha256Hex(bytes.data(), bytes.size()) == info.sha256)
-        {
-            InstallerFile::DeleteOld(DataFolder());
-            installer = InstallerFile::SaveAndLock(DataFolder(), bytes, info.sha256, kMaxInstallerBytes);
-        }
+        HANDLE token = nullptr;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+            return false;
+        TOKEN_ELEVATION elevation{};
+        DWORD size = 0;
+        bool elevated = GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size) &&
+            elevation.TokenIsElevated != 0;
+        CloseHandle(token);
+        return elevated;
+    }
+
+    // One line for whoever wants to know what the last update attempt did
+    // (the sandbox test, a look on a real PC): "<version> <result>".
+    void NoteResult(const std::string &version, const wchar_t *result)
+    {
+        std::wstring line = Widen(version) + L" " + result;
+        RegSetKeyValueW(HKEY_LOCAL_MACHINE, kMachineKey, kLastUpdateValue, REG_SZ, line.c_str(),
+            static_cast<DWORD>((line.size() + 1) * sizeof(wchar_t)));
+    }
+
+    // Starts the update task for this version, unless it was started for
+    // it within the last hour (it failed then; it's tried again later).
+    bool StartTaskFor(const std::string &version, bool force)
+    {
         {
             std::lock_guard lock(g_mutex);
-            if (g_verified)
-                InstallerFile::Close(*g_verified);
-            g_verified = std::move(installer);
-            g_downloadFailed = !g_verified;
+            if (!force && g_startedFor == version && GetTickCount64() - g_startedAt < kStartTaskMinGapMs)
+                return true;
+            g_startedFor = version;
+            g_startedAt = GetTickCount64();
         }
-        PostMessageW(hwnd, doneMessage, 0, 0);
+        return UpdateTask::Start();
     }
+
+    std::wstring ReadMachineString(const wchar_t *key, const wchar_t *name)
+    {
+        wchar_t value[MAX_PATH * 2] = {};
+        DWORD size = sizeof(value);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, value, &size) !=
+            ERROR_SUCCESS)
+        {
+            return L"";
+        }
+        return value;
+    }
+
+    std::wstring OwnPath()
+    {
+        wchar_t path[MAX_PATH * 2] = {};
+        DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+        return length > 0 && length < std::size(path) ? std::wstring(path, length) : L"";
+    }
+
+    // Which file is at path now (volume and index): another one once an
+    // update put a new copy there and renamed this one aside.
+    bool FileIdentity(const std::wstring &path, BY_HANDLE_FILE_INFORMATION &info)
+    {
+        HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr, OPEN_EXISTING, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            return false;
+        bool ok = GetFileInformationByHandle(file, &info) != FALSE;
+        CloseHandle(file);
+        return ok;
+    }
+
+    std::atomic<Updater::NowState> g_nowState{ Updater::NowState::Idle };
+
+    // This program's file as it started (NewerVersionInstalled).
+    BY_HANDLE_FILE_INFORMATION g_startedFrom{};
+    bool g_startedFromKnown = false;
 }
 
 bool Updater::IsAvailableInThisBuild()
@@ -188,36 +256,26 @@ void Updater::SetCheckingEnabled(bool enabled)
     RegSetKeyValueW(HKEY_CURRENT_USER, kSettingsKey, kCheckValue, REG_DWORD, &value, sizeof(value));
 }
 
-void Updater::StartChecking(HWND hwnd, UINT foundMessage)
+void Updater::StartChecking()
 {
     if (!IsAvailableInThisBuild())
         return;
-    std::thread([hwnd, foundMessage]
+    std::thread([]
     {
-        // A minute after start - or at once when the menu opens before that
-        // (restarting the tray to get an update and opening the menu right
-        // away would otherwise find nothing, the first check still waiting).
+        // A minute after start - or at once when the menu opens before that.
         WaitForSingleObject(g_checkNow, kFirstCheckDelayMs);
-        std::string lastOffered;
         ULONGLONG lastCheck = 0;
         for (bool asked = false;; asked = WaitForSingleObject(g_checkNow, kCheckIntervalMs) == WAIT_OBJECT_0)
         {
             if (asked && lastCheck != 0 && GetTickCount64() - lastCheck < kMenuCheckMinGapMs)
                 continue;
             lastCheck = GetTickCount64();
-            if (IsCheckingEnabled())
-            {
-                auto info = FetchNewerVersion();
-                if (info && info->version != lastOffered)
-                {
-                    lastOffered = info->version;
-                    {
-                        std::lock_guard lock(g_mutex);
-                        g_offered = info;
-                    }
-                    PostMessageW(hwnd, foundMessage, 0, 0);
-                }
-            }
+            if (!IsCheckingEnabled())
+                continue;
+            // The task checks everything again itself; this only saves
+            // starting it when there's nothing new.
+            if (auto info = FetchNewerVersion())
+                StartTaskFor(info->version, false);
         }
     }).detach();
 }
@@ -228,120 +286,160 @@ void Updater::CheckSoon()
         SetEvent(g_checkNow);
 }
 
-std::optional<std::wstring> Updater::OfferedVersion()
-{
-    std::lock_guard lock(g_mutex);
-    if (!g_offered)
-        return std::nullopt;
-    return Widen(g_offered->version);
-}
-
-void Updater::Download(HWND hwnd, UINT doneMessage)
-{
-    std::optional<UpdateManifest::Info> info;
-    {
-        std::lock_guard lock(g_mutex);
-        info = g_offered;
-    }
-    if (!info)
-        return;
-    std::thread([hwnd, doneMessage, info]() mutable
-    {
-        // The offer is from the last check, up to a day old: a newer
-        // version may have replaced it since, and its installer may be gone
-        // (e.g. two releases ten minutes apart, the offered one's file
-        // deleted by the second). So the manifest is read again first; only if that
-        // fails is the offer used as it is.
-        if (auto fresh = FetchNewerVersion())
-        {
-            info = fresh;
-            std::lock_guard lock(g_mutex);
-            g_offered = fresh;
-        }
-        DownloadInstaller(hwnd, doneMessage, *info);
-    }).detach();
-}
-
-void Updater::UpdateNow(HWND hwnd, UINT doneMessage, UINT resultMessage)
+void Updater::UpdateNow(HWND hwnd, UINT doneMessage)
 {
     if (!IsAvailableInThisBuild())
         return;
-    std::thread([hwnd, doneMessage, resultMessage]
+    g_nowState = NowState::Checking;
+    std::thread([hwnd, doneMessage]
     {
         auto info = FetchManifest();
-        if (!info)
-        {
-            PostMessageW(hwnd, resultMessage, CheckFailed, 0);
-            return;
-        }
-        if (!UpdateManifest::IsNewer(info->version, kCurrentVersion))
-        {
-            PostMessageW(hwnd, resultMessage, UpToDate, 0);
-            return;
-        }
-        {
-            std::lock_guard lock(g_mutex);
-            g_offered = info;
-        }
-        PostMessageW(hwnd, resultMessage, Installing, 0);
-        DownloadInstaller(hwnd, doneMessage, *info);
+        g_nowState = !info ? NowState::CheckFailed
+            : !UpdateManifest::IsNewer(info->version, kCurrentVersion) ? NowState::UpToDate
+            : StartTaskFor(info->version, true) ? NowState::Installing
+            : NowState::CantInstall;
+        PostMessageW(hwnd, doneMessage, 0, 0);
     }).detach();
 }
 
-Updater::DownloadResult Updater::TakeDownloadResult()
+Updater::NowState Updater::UpdateNowState()
 {
-    std::lock_guard lock(g_mutex);
-    if (g_verified)
-        return Downloaded;
-    bool failed = g_downloadFailed;
-    g_downloadFailed = false;
-    return failed ? DownloadFailed : NothingDownloaded;
+    return g_nowState;
 }
 
-bool Updater::RunDownloadedInstaller(HWND hwnd)
+int Updater::InstallAsSystem()
 {
-    // Only the file this process downloaded and checked, held open since
-    // (installer_file.h) - never a path from anywhere else, so a message
-    // posted to the tray by another program can at most start the right
-    // installer early.
-    std::optional<InstallerFile::Locked> installer;
+    // Never a prompt for someone who started this by hand without the rights.
+    if (!IsAvailableInThisBuild() || !IsElevated())
+        return 2;
+    auto info = FetchNewerVersion();
+    if (!info)
+        return 0; // nothing newer, or the manifest unreachable: the tray asks again later
+
+    std::string bytes;
+    if (!Fetch(Widen(info->url), kMaxInstallerBytes, bytes))
     {
-        std::lock_guard lock(g_mutex);
-        installer.swap(g_verified);
+        NoteResult(info->version, L"download failed");
+        return 3;
     }
-    if (!installer)
-        return false;
-    if (!InstallerFile::StillMatches(*installer, kMaxInstallerBytes))
+    if (UpdateManifest::Sha256Hex(bytes.data(), bytes.size()) != info->sha256)
+    {
+        NoteResult(info->version, L"hash mismatch");
+        return 4;
+    }
+    std::wstring folder = UpdateFolder();
+    InstallerFile::DeleteOld(folder);
+    auto installer = InstallerFile::SaveAndLock(folder, bytes, info->sha256, kMaxInstallerBytes);
+    bytes.clear();
+    // Hashed again through the locked handle right before the start.
+    if (!installer || !InstallerFile::StillMatches(*installer, kMaxInstallerBytes))
+    {
+        if (installer)
+            InstallerFile::Close(*installer);
+        NoteResult(info->version, L"not saved");
+        return 5;
+    }
+
+    // /SYSTEMUPDATE=1: the installer leaves out what belongs to a signed-in
+    // user (the autostart entry, starting the tray); each user's tray
+    // restarts itself on the new version.
+    // /LOG: Inno's log in the system account's temp folder.
+    std::wstring commandLine = L"\"" + installer->path + L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SYSTEMUPDATE=1 /LOG";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESHOWWINDOW;
+    startup.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(installer->path.c_str(), commandLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+            nullptr, folder.c_str(), &startup, &process))
     {
         InstallerFile::Close(*installer);
-        return false;
+        NoteResult(info->version, L"not started");
+        return 6;
     }
-    SHELLEXECUTEINFOW run{};
-    run.cbSize = sizeof(run);
-    run.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS;
-    run.hwnd = hwnd;
-    // No "runas": the installer asks for elevation itself and keeps its first,
-    // unelevated process, which restarts the tray as the user. Elevated from
-    // the start it has none, and the tray would come back elevated.
-    run.lpFile = installer->path.c_str();
-    run.lpParameters = L"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART";
-    run.nShow = SW_HIDE;
-    if (!ShellExecuteExW(&run) || run.hProcess == nullptr)
-    {
-        InstallerFile::Close(*installer);
-        return false;
-    }
+    CloseHandle(process.hThread);
     // The installer reads its files out of this same .exe by its path while
-    // it runs (its elevated part too), so it stays locked until the
-    // installer is done - or until this tray exits, which the installer
-    // makes it do once it has the file open itself.
-    HANDLE file = installer->file;
-    HANDLE process = run.hProcess;
-    std::thread([file, process]
+    // it runs, so it stays locked until the installer is done.
+    DWORD exitCode = 1;
+    bool finished = WaitForSingleObject(process.hProcess, kInstallerTimeoutMs) == WAIT_OBJECT_0 &&
+        GetExitCodeProcess(process.hProcess, &exitCode);
+    CloseHandle(process.hProcess);
+    InstallerFile::Close(*installer);
+    InstallerFile::DeleteOld(folder);
+    if (!finished || exitCode != 0)
     {
-        WaitForSingleObject(process, INFINITE);
-        CloseHandle(process);
-        CloseHandle(file);
+        NoteResult(info->version, finished ? (L"installer failed " + std::to_wstring(exitCode)).c_str() : L"installer timed out");
+        return 7;
+    }
+    NoteResult(info->version, L"installed");
+    return 0;
+}
+
+bool Updater::NewerVersionInstalled()
+{
+    if (!IsAvailableInThisBuild())
+        return false;
+    // Only for the installed copy: this program's folder is the one the
+    // installer's entry names.
+    std::wstring own = OwnPath();
+    std::wstring folder = own.substr(0, own.find_last_of(L'\\'));
+    std::wstring installedAt = ReadMachineString(kUninstallKey, L"Inno Setup: App Path");
+    while (!installedAt.empty() && installedAt.back() == L'\\')
+        installedAt.pop_back();
+    if (own.empty() || installedAt.empty() ||
+        CompareStringOrdinal(folder.c_str(), -1, installedAt.c_str(), -1, TRUE) != CSTR_EQUAL)
+    {
+        return false;
+    }
+    std::wstring version = ReadMachineString(kUninstallKey, L"DisplayVersion");
+    std::string narrow;
+    for (wchar_t c : version)
+    {
+        if (c > 0x7F)
+            return false;
+        narrow += static_cast<char>(c);
+    }
+    if (!UpdateManifest::IsNewer(narrow, kCurrentVersion))
+        return false;
+    // And a new file is in this one's place (this one was renamed aside).
+    BY_HANDLE_FILE_INFORMATION now{};
+    return g_startedFromKnown && FileIdentity(own, now) &&
+        (now.nFileIndexHigh != g_startedFrom.nFileIndexHigh || now.nFileIndexLow != g_startedFrom.nFileIndexLow ||
+            now.dwVolumeSerialNumber != g_startedFrom.dwVolumeSerialNumber);
+}
+
+void Updater::WatchInstalledVersion(HWND hwnd, UINT message)
+{
+    if (!IsAvailableInThisBuild())
+        return;
+    g_startedFromKnown = FileIdentity(OwnPath(), g_startedFrom);
+    std::thread([hwnd, message]
+    {
+        HANDLE changed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (changed == nullptr)
+            return;
+        // The installer's entry, or its parent while there is none yet (a
+        // copy started before its first install, or after an uninstall).
+        for (;;)
+        {
+            HKEY key = nullptr;
+            bool entry = RegOpenKeyExW(HKEY_LOCAL_MACHINE, kUninstallKey, 0, KEY_NOTIFY | KEY_WOW64_64KEY, &key) ==
+                ERROR_SUCCESS;
+            if (!entry && RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", 0,
+                    KEY_NOTIFY | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
+            {
+                break;
+            }
+            if (RegNotifyChangeKeyValue(key, FALSE, entry ? REG_NOTIFY_CHANGE_LAST_SET : REG_NOTIFY_CHANGE_NAME, changed,
+                    TRUE) != ERROR_SUCCESS)
+            {
+                RegCloseKey(key);
+                break;
+            }
+            WaitForSingleObject(changed, INFINITE);
+            RegCloseKey(key);
+            PostMessageW(hwnd, message, 0, 0);
+        }
+        CloseHandle(changed);
     }).detach();
-    return true;
 }

@@ -1,14 +1,17 @@
 #pragma once
 
 #include <windows.h>
-#include <optional>
 #include <string>
 
-// Automatic updates: every three hours, and when the menu opens (at most every
-// quarter of an hour), in the background, the tray reads the signed
-// update.txt (common/update_manifest.h). A newer version is offered, and one
-// click downloads it, checks it and runs the installer silently, with the
-// administrator prompt it needs. Only the file request leaves the PC: no typed
+// Automatic updates, silent: every three hours, and when the menu opens (at
+// most every quarter of an hour), the tray reads the signed update.txt
+// (common/update_manifest.h). A newer version isn't offered: the tray starts
+// the update task (update_task.h), which reads the manifest again itself,
+// downloads and checks the installer and runs it silently as the local
+// system account - no prompt, no notification. The installer leaves the
+// user's apps alone (files in use are renamed); the tray sees the new
+// version installed and restarts itself on it. A failure is tried again at
+// a later check, quietly. Only the file requests leave the PC: no typed
 // text, no words, no ID.
 namespace Updater
 {
@@ -21,29 +24,33 @@ namespace Updater
     bool IsCheckingEnabled();
     void SetCheckingEnabled(bool enabled);
 
-    // Posts foundMessage to hwnd when a new version turns up.
-    void StartChecking(HWND hwnd, UINT foundMessage);
+    // The tray's checks, on a thread of their own.
+    void StartChecking();
     // Checks now (the menu was opened), unless the last check is less than
-    // a quarter of an hour old. A new version then shows as the notification
-    // and in the menu the next time it opens.
+    // a quarter of an hour old.
     void CheckSoon();
-    std::optional<std::wstring> OfferedVersion();
-    // Downloads on a thread of its own; posts doneMessage when done (the
-    // message carries nothing: TakeDownloadResult says what happened).
-    void Download(HWND hwnd, UINT doneMessage);
 
-    // "Update now" (the menu): checks at once, whatever the last check or
-    // the "Check for updates" switch, and if there's a newer version
-    // downloads it like Download (doneMessage). Otherwise posts
-    // resultMessage: wParam UpdateNowResult.
-    enum UpdateNowResult : WPARAM { Installing = 0, UpToDate = 1, CheckFailed = 2 };
-    void UpdateNow(HWND hwnd, UINT doneMessage, UINT resultMessage);
-    // What the last download left (doneMessage): an installer ready to run,
-    // a failure (reported once), or nothing - also for a doneMessage some
-    // other program posted.
-    enum DownloadResult { NothingDownloaded, Downloaded, DownloadFailed };
-    DownloadResult TakeDownloadResult();
-    // Runs the installer the last download checked, if there is one; never
-    // anything else. The installer closes this tray and starts the new one.
-    bool RunDownloadedInstaller(HWND hwnd);
+    // "Update now" (the settings window): checks at once, whatever the last
+    // check or the switch, and starts the update task if there's a newer
+    // version. Posts doneMessage to hwnd when it knows (UpdateNowState).
+    void UpdateNow(HWND hwnd, UINT doneMessage);
+    // What "Update now" last found - shown as a gray line next to the
+    // button, never as a notification.
+    enum class NowState { Idle, Checking, Installing, UpToDate, CheckFailed, CantInstall };
+    NowState UpdateNowState();
+
+    // The update task's work ("--install-update"): if the signed manifest
+    // names a newer version of this build's channel, downloads it, checks
+    // its hash, and runs the installer silently, the file locked and hashed
+    // again right before the start. Only with administrator rights (the
+    // task runs as the local system account), so it never brings up a
+    // prompt. Returns the process exit code: 0 nothing to do or installed.
+    int InstallAsSystem();
+
+    // A newer version than this one is installed at this program's own
+    // path (the update task ran): the tray then restarts itself on it.
+    bool NewerVersionInstalled();
+    // Posts message to hwnd whenever the installed version may have changed
+    // (the installer's entry in "Installed apps" was written).
+    void WatchInstalledVersion(HWND hwnd, UINT message);
 }

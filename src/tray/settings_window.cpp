@@ -58,7 +58,6 @@ namespace
         kIdForgetAll,
         kIdCheckUpdates,
         kIdUpdateNow,
-        kIdInstall,
         kIdDiagnostics,
         kIdDiagnosticsOpen,
         kIdDiagnosticsFolder,
@@ -163,7 +162,7 @@ namespace
         return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE, a.c_str(), static_cast<int>(a.size()),
             b.c_str(), static_cast<int>(b.size()), nullptr, nullptr, 0) == CSTR_LESS_THAN;
     }
-    HWND g_checkUpdates, g_updateNow, g_install, g_version;
+    HWND g_checkUpdates, g_updateNow, g_updateStatus, g_version;
     HWND g_diagnostics, g_diagnosticsOpen, g_diagnosticsFolder, g_diagnosticsClear;
     // Each row's title and subtitle, for the layout: {title, subtitle, control}.
     struct Row
@@ -487,11 +486,11 @@ namespace
         g_forgetAll = Button(kWords, kIdForgetAll, Pick(L"Forget all...", L"Alle vergessen..."));
 
         // Updates
-        g_rowCheckUpdates = MakeRow(kUpdates, kIdCheckUpdates, Pick(L"Look for updates", L"Nach Updates suchen"),
-            Pick(L"Every few hours. An update installs with one click.",
-                L"Alle paar Stunden. Ein Update installierst du mit einem Klick."));
+        g_rowCheckUpdates = MakeRow(kUpdates, kIdCheckUpdates, Pick(L"Update automatically", L"Automatisch aktualisieren"),
+            Pick(L"In the background, without notifications.", L"Im Hintergrund, ohne Meldung."));
         g_updateNow = Button(kUpdates, kIdUpdateNow, Pick(L"Update now", L"Jetzt aktualisieren"));
-        g_install = Button(kUpdates, kIdInstall, L"");
+        // What "Update now" found: a gray line, never a notification.
+        g_updateStatus = Label(kUpdates, L"", true);
         g_version = Label(kUpdates, L"", true);
 
         // Diagnostics (its own build only)
@@ -619,7 +618,7 @@ namespace
 
         PlaceRow(g_rowCheckUpdates, top);
         Place(g_updateNow, kContentLeft, top + kRowHeight + 16, 190, 32);
-        Place(g_install, kContentLeft + 202, top + kRowHeight + 16, 260, 32);
+        Place(g_updateStatus, kContentLeft + 202, top + kRowHeight + 22, kContentWidth - 202, 20);
         Place(g_version, kContentLeft, top + kRowHeight + 64, kContentWidth, 20);
 
         PlaceRow(g_rowDiagnostics, top);
@@ -918,10 +917,24 @@ namespace
         if (Updater::IsAvailableInThisBuild())
         {
             SetToggle(g_rowCheckUpdates.control, Updater::IsCheckingEnabled());
-            auto offered = Updater::OfferedVersion();
-            SetWindowTextW(g_install, (std::wstring(Pick(L"Install version ", L"Version ")) + offered.value_or(L"") +
-                Pick(L"", L" installieren")).c_str());
-            ShowWindow(g_install, offered && g_page == kUpdates ? SW_SHOW : SW_HIDE);
+            const wchar_t *status = L"";
+            switch (Updater::UpdateNowState())
+            {
+            case Updater::NowState::Checking: status = Pick(L"Checking...", L"Suche..."); break;
+            case Updater::NowState::Installing:
+                status = Pick(L"Installing in the background. Restarts by itself.",
+                    L"Wird im Hintergrund installiert. Startet von selbst neu.");
+                break;
+            case Updater::NowState::UpToDate: status = Pick(L"Up to date.", L"Ist aktuell."); break;
+            case Updater::NowState::CheckFailed:
+                status = Pick(L"Couldn't check. Is the PC online?", L"Suche hat nicht geklappt. Ist der PC online?");
+                break;
+            case Updater::NowState::CantInstall:
+                status = Pick(L"Couldn't install. Tried again later.", L"Installieren hat nicht geklappt. Neuer Versuch sp\x00E4ter.");
+                break;
+            default: break;
+            }
+            SetWindowTextW(g_updateStatus, status);
         }
         constexpr char version[] = PI_VERSION;
         std::wstring versionText = sizeof(version) > 1
@@ -1413,7 +1426,6 @@ namespace
             break;
         case kIdCheckUpdates: Send(kMenuIdCheckForUpdates); break;
         case kIdUpdateNow: Send(kMenuIdUpdateNow); break;
-        case kIdInstall: Send(kMenuIdInstallUpdate); break;
         case kIdDiagnostics: Send(kMenuIdDiagnostics); break;
         case kIdDiagnosticsOpen: Send(kMenuIdDiagnosticsOpen); break;
         case kIdDiagnosticsFolder: Send(kMenuIdDiagnosticsFolder); break;

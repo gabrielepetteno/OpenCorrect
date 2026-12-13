@@ -13,7 +13,6 @@ namespace TrayCommands
     constexpr UINT kMenuIdEnabled = 1005;
     constexpr UINT kMenuIdShowPopup = 1006;
     constexpr UINT kMenuIdForgetAll = 1007;
-    constexpr UINT kMenuIdInstallUpdate = 1008;
     constexpr UINT kMenuIdCheckForUpdates = 1009;
     // The local diagnostics file (common/diagnostics.h).
     constexpr UINT kMenuIdDiagnostics = 1010;

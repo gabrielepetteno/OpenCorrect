@@ -129,9 +129,17 @@ Sources and licences: `THIRD_PARTY_NOTICES.md`.
 
 The tray reads a signed manifest (`update.txt`: version, installer URL,
 SHA-256, and an ECDSA P-256 signature over all three) every three hours, when its menu
-opens, and on "Update now". A newer version is downloaded, its hash checked
-and the installer run silently; the installer asks for elevation itself.
-Builds without a version (developer builds) never update.
+opens, and on "Update now". For a newer version it starts the scheduled task
+"TapCorrect Update" (`src/tray/update_task.cpp`), which the installer
+registers: it runs the installed tray as the system account with
+`--install-update`, and users may start it but not change it. The task reads
+the manifest again, checks the signature, the channel and that the version is
+newer, downloads the installer into `updates\` in the install folder (only
+administrators can write there), keeps it locked, checks the hash right before
+the start and runs it with `/VERYSILENT /SYSTEMUPDATE=1`. No prompt, no
+notification; apps stay open. Each user's tray notices the newer version in
+the registry and restarts itself on it. Builds without a version (developer
+builds) never update.
 
 ## Diagnostics build
 

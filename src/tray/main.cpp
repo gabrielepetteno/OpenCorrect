@@ -23,6 +23,7 @@
 #include "tray_commands.h"
 #include "tray_icon.h"
 #include "tray_text.h"
+#include "update_task.h"
 #include "updater.h"
 
 #include <windows.h>
@@ -30,6 +31,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <cstdio>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -41,22 +43,16 @@ namespace
     constexpr UINT kExclusionsChangedMessage = WM_APP + 2;
     // The learned-words file changed (WatchLearnedWords).
     constexpr UINT kLearnedWordsChangedMessage = WM_APP + 3;
-    // Updater: a new version turned up; its download is done.
-    constexpr UINT kUpdateFoundMessage = WM_APP + 4;
-    constexpr UINT kUpdateDownloadedMessage = WM_APP + 5;
-    // "Update now": what the check found (Updater::UpdateNowResult).
-    constexpr UINT kUpdateNowResultMessage = WM_APP + 6;
+    // The installed version may have changed (Updater::WatchInstalledVersion).
+    constexpr UINT kInstalledVersionMessage = WM_APP + 4;
+    // "Update now" knows what it found (Updater::UpdateNowState).
+    constexpr UINT kUpdateNowDoneMessage = WM_APP + 6;
     constexpr UINT kIconId = 1;
-    // A while after the first start of a new version: which open apps still
-    // run the old text service (stale_apps.h).
-    constexpr UINT_PTR kTimerRestartNotice = 1;
-    constexpr UINT kRestartNoticeDelayMs = 10000;
+    // A newer version was installed (the update task ran): a few quiet
+    // seconds for the installer to finish, then the tray restarts on it.
+    constexpr UINT_PTR kTimerRestartAfterUpdate = 1;
+    constexpr UINT kRestartAfterUpdateDelayMs = 5000;
     constexpr wchar_t kSettingsKey[] = L"Software\\PredictiveInput";
-    // The version the restart notice was last considered for, and the apps
-    // it named (empty: none needed one) - so it comes once per update, and a
-    // test (sandbox_inside.ps1) can see what it said.
-    constexpr wchar_t kRestartNoticeVersionValue[] = L"RestartNoticeVersion";
-    constexpr wchar_t kRestartNoticeAppsValue[] = L"RestartNoticeApps";
     // When the text service was first installed for this user (FILETIME
     // ticks, REG_QWORD); 0 for a user from before it was kept, who then
     // isn't told about apps open since before the install.
@@ -91,6 +87,8 @@ namespace
     bool g_toggleEnabledHotkeyRegistered = false;
     bool g_switchLanguageHotkeyRegistered = false;
     HWND g_trayWindow = nullptr;
+    // A newer version is installed: start it once this one has exited.
+    bool g_restartAfterExit = false;
 
     // (Re)registers both global shortcuts as saved. Off while the settings
     // window records a new key (pause), so pressing one there records it.
@@ -443,45 +441,6 @@ namespace
         Diagnostics::Record(L"-", L"cleared");
     }
 
-    // What a click on the last notification means.
-    enum class Balloon
-    {
-        None,
-        UpdateOffered,
-        RestartApps,
-    };
-    Balloon g_lastBalloon = Balloon::None;
-
-    void NotifyUpdate(const std::wstring &version)
-    {
-        g_lastBalloon = Balloon::UpdateOffered;
-        NOTIFYICONDATAW info = g_notifyIconData;
-        info.uFlags = NIF_INFO;
-        wcsncpy_s(info.szInfoTitle, (std::wstring(Product::kDisplayName) + Pick(L" update", L"-Update")).c_str(), _TRUNCATE);
-        wcsncpy_s(info.szInfo, (L"Version " + version + Pick(L" is ready. Click to install.",
-            L" ist bereit. Zum Installieren klicken.")).c_str(), _TRUNCATE);
-        info.dwInfoFlags = NIIF_INFO;
-        Shell_NotifyIconW(NIM_MODIFY, &info);
-    }
-
-    std::wstring ThisVersion()
-    {
-        constexpr char version[] = PI_VERSION;
-        return std::wstring(version, version + sizeof(version) - 1);
-    }
-
-    // A plain notification: a click on it does nothing (g_lastBalloon).
-    void NotifyText(const std::wstring &text, DWORD icon = NIIF_INFO)
-    {
-        g_lastBalloon = Balloon::None;
-        NOTIFYICONDATAW info = g_notifyIconData;
-        info.uFlags = NIF_INFO;
-        wcsncpy_s(info.szInfoTitle, Product::kDisplayName, _TRUNCATE);
-        wcsncpy_s(info.szInfo, text.c_str(), _TRUNCATE);
-        info.dwInfoFlags = icon;
-        Shell_NotifyIconW(NIM_MODIFY, &info);
-    }
-
     std::wstring ReadSettingString(const wchar_t *name)
     {
         wchar_t value[1024] = {};
@@ -552,76 +511,6 @@ namespace
         RegCloseKey(key);
     }
 
-    // "Starte Chrome und Word neu ..." for the notice; the menu's two lines.
-    // German for a German Windows (tray_text.h).
-    std::wstring NotYetActiveNotice(const std::wstring &names)
-    {
-        if (IsGermanUi())
-            return L"Starte " + names + L" neu, dann klappt es auch dort. Was du ab jetzt " + std::wstring(1, 0x00F6) +
-                L"ffnest, hat es sofort.";
-        return L"Restart " + names + L" to use it there. Apps you open from now on have it right away.";
-    }
-
-    // The first start of a new version (an update, or the first install):
-    // the restart notice is due once, a little later.
-    void ScheduleRestartNotice(HWND hwnd)
-    {
-        std::wstring version = ThisVersion();
-        if (version.empty() || ReadSettingString(kRestartNoticeVersionValue) == version)
-            return;
-        SetTimer(hwnd, kTimerRestartNotice, kRestartNoticeDelayMs, nullptr);
-    }
-
-    // Once per version: open apps that still run the old text service are
-    // named, so the user knows a restart of those gets them the new one (an app
-    // can keep an old version for days across several updates). The menu then
-    // keeps saying it for as long as it's true.
-    void ShowRestartNotice()
-    {
-        // Not spent when it couldn't look: the next start tries again.
-        if (!StaleApps::CanCheck())
-            return;
-        auto stale = StaleApps::Find();
-        std::wstring names = StaleApps::JoinNames(stale, IsGermanUi());
-        if (stale.empty())
-        {
-            // The first install: apps open since before it don't have the
-            // text service yet. Said once; the menu keeps saying it.
-            bool firstNotice = ReadSettingString(kRestartNoticeVersionValue).empty();
-            auto notYet = firstNotice ? StaleApps::FindNotYetActive(ReadInstalledAt()) : std::vector<AppExclusions::App>{};
-            names = StaleApps::JoinNames(notYet, IsGermanUi());
-            if (!notYet.empty())
-            {
-                NOTIFYICONDATAW info = g_notifyIconData;
-                info.uFlags = NIF_INFO;
-                wcsncpy_s(info.szInfoTitle,
-                    (std::wstring(Product::kDisplayName) + (IsGermanUi() ? L" ist bereit" : L" is ready")).c_str(), _TRUNCATE);
-                wcsncpy_s(info.szInfo, NotYetActiveNotice(names).c_str(), _TRUNCATE);
-                info.dwInfoFlags = NIIF_INFO;
-                if (!Shell_NotifyIconW(NIM_MODIFY, &info))
-                    return;
-                g_lastBalloon = Balloon::RestartApps;
-            }
-            WriteSettingString(kRestartNoticeAppsValue, names);
-            WriteSettingString(kRestartNoticeVersionValue, ThisVersion());
-            return;
-        }
-        NOTIFYICONDATAW info = g_notifyIconData;
-        info.uFlags = NIF_INFO;
-        wcsncpy_s(info.szInfoTitle, (std::wstring(Product::kDisplayName) + L" " + ThisVersion()).c_str(), _TRUNCATE);
-        wcsncpy_s(info.szInfo,
-            (IsGermanUi() ? L"Starte " + names + L" neu, dann hat es dort die neue Version. Was du seit dem Update "
-                    L"ge\x00F6" L"ffnet hast, hat sie schon."
-                : L"Restart " + names + L" to use the new version there. Apps opened since the update already have it.").c_str(),
-            _TRUNCATE);
-        info.dwInfoFlags = NIIF_INFO;
-        if (!Shell_NotifyIconW(NIM_MODIFY, &info))
-            return;
-        g_lastBalloon = Balloon::RestartApps;
-        WriteSettingString(kRestartNoticeAppsValue, names);
-        WriteSettingString(kRestartNoticeVersionValue, ThisVersion());
-    }
-
     // The menu: what's needed often or right away. Everything else is in
     // the settings window ("Settings...").
     void ShowContextMenu(HWND hwnd)
@@ -634,33 +523,21 @@ namespace
         Updater::CheckSoon();
         // Apps that still run an older text service, for as long as they do.
         auto stale = StaleApps::Find();
+        // One quiet gray line each, only here (never a notification): an
+        // app keeps the text service it loaded until it restarts.
         if (!stale.empty())
         {
             AppendMenuW(menu, MF_STRING | MF_GRAYED, 0,
-                MenuText(Pick(L"Still on the old version: ", L"Noch die alte Version: ") +
+                MenuText(Pick(L"Still on the old version: ", L"Noch alte Version: ") +
                     StaleApps::JoinNames(stale, german)).c_str());
-            AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, german
-                ? (stale.size() == 1 ? L"Starte die App neu, dann hat sie die neue" : L"Starte sie neu, dann haben sie die neue")
-                : (stale.size() == 1 ? L"Restart it to update" : L"Restart them to update"));
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         }
         // Apps open since before the install, for as long as they are.
         auto notYet = StaleApps::FindNotYetActive(ReadInstalledAt());
         if (!notYet.empty())
         {
-            std::wstring names = StaleApps::JoinNames(notYet, german);
             AppendMenuW(menu, MF_STRING | MF_GRAYED, 0,
-                MenuText(Pick(L"Not active yet in: ", L"Noch nicht aktiv in: ") + names).c_str());
-            const wchar_t *restart = german
-                ? (notYet.size() == 1 ? L"Starte die App neu, dann klappt es dort" : L"Starte sie neu, dann klappt es dort")
-                : (notYet.size() == 1 ? L"Restart it to use TapCorrect there" : L"Restart them to use TapCorrect there");
-            AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, restart);
-            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        }
-        if (auto version = Updater::OfferedVersion())
-        {
-            AppendMenuW(menu, MF_STRING, kMenuIdInstallUpdate,
-                (Pick(L"Install update (", L"Update installieren (") + *version + L")").c_str());
+                MenuText(Pick(L"Not active yet in: ", L"Noch nicht aktiv in: ") + StaleApps::JoinNames(notYet, german)).c_str());
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         }
         std::wstring enabledLabel = WithShortcut(Pick(L"Enabled", L"Aktiviert"), Shortcuts::Action::ToggleEnabled,
@@ -747,51 +624,27 @@ namespace
             return 0;
 
         case WM_TIMER:
-            if (wParam == kTimerRestartNotice)
+            if (wParam == kTimerRestartAfterUpdate)
             {
-                KillTimer(hwnd, kTimerRestartNotice);
-                ShowRestartNotice();
+                KillTimer(hwnd, kTimerRestartAfterUpdate);
+                // Looked at again, not taken from the message: any program
+                // can post it.
+                if (Updater::NewerVersionInstalled())
+                {
+                    g_restartAfterExit = true;
+                    DestroyWindow(hwnd);
+                }
             }
             return 0;
 
-        case kUpdateFoundMessage:
-            if (auto version = Updater::OfferedVersion())
-                NotifyUpdate(*version);
+        case kInstalledVersionMessage:
+            // The installer writes its entry in several steps: each change
+            // starts the wait again.
+            if (Updater::NewerVersionInstalled())
+                SetTimer(hwnd, kTimerRestartAfterUpdate, kRestartAfterUpdateDelayMs, nullptr);
             return 0;
 
-        case kUpdateDownloadedMessage:
-            // Nothing from the message itself: any program can post it.
-            switch (Updater::TakeDownloadResult())
-            {
-            case Updater::Downloaded:
-                Updater::RunDownloadedInstaller(hwnd);
-                break;
-            case Updater::DownloadFailed:
-                MessageBoxW(DialogOwner(hwnd), Pick(L"The update couldn't be downloaded. It stays on offer in the menu.",
-                    L"Das Update lie\x00DF sich nicht herunterladen. Es bleibt im Men\x00FC" L" zur Auswahl."),
-                    Product::kDisplayName, MB_ICONWARNING);
-                break;
-            default:
-                break;
-            }
-            return 0;
-
-        case kUpdateNowResultMessage:
-            if (wParam == Updater::Installing)
-            {
-                auto version = Updater::OfferedVersion();
-                NotifyText(IsGermanUi()
-                    ? L"Version " + version.value_or(L"") + L" wird installiert. " + Product::kDisplayName +
-                        L" startet gleich von selbst neu."
-                    : L"Installing version " + version.value_or(L"") + L". " + Product::kDisplayName +
-                        L" restarts by itself in a moment.");
-            }
-            else if (wParam == Updater::UpToDate)
-                NotifyText(std::wstring(Product::kDisplayName) + Pick(L" is up to date (", L" ist aktuell (") +
-                    ThisVersion() + L").");
-            else
-                NotifyText(Pick(L"Couldn't check for updates. Is the PC online?",
-                    L"Die Suche nach Updates hat nicht geklappt. Ist der PC online?"), NIIF_WARNING);
+        case kUpdateNowDoneMessage:
             SettingsWindow::Refresh();
             return 0;
 
@@ -807,15 +660,6 @@ namespace
             // newer NOTIFYICON_VERSION_4 behavior.
             if (lParam == WM_RBUTTONUP || lParam == WM_LBUTTONUP)
                 ShowContextMenu(hwnd);
-            else if (lParam == NIN_BALLOONUSERCLICK && g_lastBalloon == Balloon::UpdateOffered)
-                Updater::Download(hwnd, kUpdateDownloadedMessage);
-            else if (lParam == NIN_BALLOONUSERCLICK && g_lastBalloon == Balloon::RestartApps)
-                ShowContextMenu(hwnd);
-            // A click on an old notification later (Notification Center)
-            // can't be told apart from the last one: once a balloon is gone,
-            // a click does nothing rather than maybe install.
-            if (lParam == NIN_BALLOONUSERCLICK || lParam == NIN_BALLOONTIMEOUT || lParam == NIN_BALLOONHIDE)
-                g_lastBalloon = Balloon::None;
             return 0;
 
         case WM_HOTKEY:
@@ -878,14 +722,11 @@ namespace
                         ? L"https://tapcorrect.com/anleitung" : L"https://tapcorrect.com/en/guide",
                     nullptr, nullptr, SW_SHOWNORMAL);
                 break;
-            case kMenuIdInstallUpdate:
-                Updater::Download(hwnd, kUpdateDownloadedMessage);
-                break;
             case kMenuIdCheckForUpdates:
                 Updater::SetCheckingEnabled(!Updater::IsCheckingEnabled());
                 break;
             case kMenuIdUpdateNow:
-                Updater::UpdateNow(hwnd, kUpdateDownloadedMessage, kUpdateNowResultMessage);
+                Updater::UpdateNow(hwnd, kUpdateNowDoneMessage);
                 break;
             case kMenuIdForgetAll:
                 ForgetAllWords(hwnd);
@@ -954,6 +795,27 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     // for the sandbox test (sandbox_inside.ps1) and for a look on a real PC.
     int argc = 0;
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    // The update task (update_task.h): "--install-update" is what it runs,
+    // as the local system account; the installer registers it with
+    // "--register-update-task" and the uninstaller removes it. Each needs
+    // administrator rights and exits right away.
+    if (argv != nullptr && argc == 2 && wcscmp(argv[1], L"--install-update") == 0)
+    {
+        LocalFree(argv);
+        return Updater::InstallAsSystem();
+    }
+    if (argv != nullptr && argc == 2 && wcscmp(argv[1], L"--register-update-task") == 0)
+    {
+        LocalFree(argv);
+        wchar_t path[MAX_PATH * 2] = {};
+        DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+        return length > 0 && length < std::size(path) && UpdateTask::Register(path) ? 0 : 1;
+    }
+    if (argv != nullptr && argc == 2 && wcscmp(argv[1], L"--unregister-update-task") == 0)
+    {
+        LocalFree(argv);
+        return UpdateTask::Unregister() ? 0 : 1;
+    }
     if (argv != nullptr && argc >= 3 && wcscmp(argv[1], L"--stale-apps") == 0)
     {
         FILE *out = nullptr;
@@ -971,13 +833,15 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     }
     // "--check-update <file>": fetches and checks the update manifest as the
     // update check does, writes the result (Updater::DescribeManifest) and
-    // exits - to confirm where updates come from without installing one.
+    // whether the update task is there, and exits - to confirm where
+    // updates come from without installing one.
     if (argv != nullptr && argc >= 3 && wcscmp(argv[1], L"--check-update") == 0)
     {
         FILE *out = nullptr;
         if (_wfopen_s(&out, argv[2], L"w, ccs=UTF-8") == 0 && out != nullptr)
         {
-            fwprintf(out, L"%s\n%s\n", Product::kUpdateManifestUrl, Updater::DescribeManifest().c_str());
+            fwprintf(out, L"%s\n%s\n%s\n", Product::kUpdateManifestUrl, Updater::DescribeManifest().c_str(),
+                UpdateTask::Describe().c_str());
             fclose(out);
         }
         LocalFree(argv);
@@ -1121,8 +985,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     g_trayWindow = hwnd;
     RegisterHotkeys();
 
-    Updater::StartChecking(hwnd, kUpdateFoundMessage);
-    ScheduleRestartNotice(hwnd);
+    Updater::StartChecking();
+    Updater::WatchInstalledVersion(hwnd, kInstalledVersionMessage);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0))
@@ -1138,5 +1002,25 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     Gdiplus::GdiplusShutdown(gdiplusToken);
     ReleaseMutex(mutex);
     CloseHandle(mutex);
+    // The update task installed a newer version: the new copy at this
+    // path takes over, as this user, once this one has let go of its
+    // single-instance name and its icon.
+    if (g_restartAfterExit)
+    {
+        wchar_t path[MAX_PATH * 2] = {};
+        DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+        if (length > 0 && length < std::size(path))
+        {
+            std::wstring commandLine = L"\"" + std::wstring(path) + L"\"";
+            STARTUPINFOW startup{};
+            startup.cb = sizeof(startup);
+            PROCESS_INFORMATION process{};
+            if (CreateProcessW(path, commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
+            {
+                CloseHandle(process.hThread);
+                CloseHandle(process.hProcess);
+            }
+        }
+    }
     return 0;
 }

@@ -28,6 +28,14 @@
     silently, the suites run against the installed copy, then uninstalled
     and checked for leftovers.
 
+    -SilentUpdate (with -Installer) tests the update path itself: two
+    installers of this build, the older installed first; then the newer one
+    is served from a stand-in for tapcorrect.com inside the sandbox
+    (sandbox_update_server.ps1) with a manifest signed here with the release
+    key (-SigningKey), and the installed tray has to update itself through
+    the update task - no prompt, no notification, the tray back on the new
+    version. Nothing is published.
+
     -Keep leaves the sandbox running after the suites and gives the next
     -Keep run to it: no start, no waiting for Windows' first-minute
     console window - about two minutes less per run. Each run there
@@ -40,6 +48,7 @@
     .\scripts\e2e_sandbox.ps1
     .\scripts\e2e_sandbox.ps1 -Suites edge:de:prosemirror -SkipBuild
     .\scripts\e2e_sandbox.ps1 -Installer
+    .\scripts\e2e_sandbox.ps1 -Installer -SilentUpdate -Suites edge:de:textarea
     .\scripts\e2e_sandbox.ps1 -Keep -SkipBuild -Suites edge:de:textarea
     .\scripts\e2e_sandbox.ps1 -StopKept
 #>
@@ -67,6 +76,12 @@ param(
     # the drive root, which every signed-in user can change), not Program
     # Files; the update must move to Program Files\TapCorrect.
     [switch]$FromCustomFolder,
+    # With -Installer: the installed copy updates itself silently to a
+    # second, newer installer (see above). Builds both unless -SkipBuild;
+    # with -SkipBuild the two newest installers of this kind in dist\.
+    [switch]$SilentUpdate,
+    # The release signing key (the private half), for the test manifest.
+    [string]$SigningKey = (Join-Path $env:USERPROFILE ".predictiveinput\update_signing_key.bin"),
     # Run in a sandbox that stays open for the next -Keep run (see above).
     [switch]$Keep,
     # Close the kept sandbox.
@@ -121,6 +136,23 @@ if ($DebugBuild -and $Installer) { throw "-DebugBuild and -Installer don't go to
 if ($DebugBuild -and $Diagnostics) { throw "-DebugBuild and -Diagnostics don't go together (build.ps1 has no diagnostics build)." }
 $builder = if ($Installer) { "installer.ps1" } elseif ($DebugBuild) { "build.ps1" } else { "package.ps1" }
 $suffix = if ($Diagnostics) { "-diagnostics" } else { "" }
+if ($SilentUpdate -and -not $Installer) { throw "-SilentUpdate needs -Installer." }
+if ($SilentUpdate -and $Upgrade) { throw "-SilentUpdate and -Upgrade are two tests: run them one after the other." }
+if ($SilentUpdate -and -not (Test-Path $SigningKey)) { throw "No signing key at $SigningKey (needed for the test manifest)." }
+if ($SilentUpdate -and -not $SkipBuild) {
+    # Two versions a minute apart: the older is installed, the newer is the update.
+    $older = Get-Date -Format "yyyy.M.d.Hmm"
+    $parts = $older.Split(".")
+    $newer = ($parts[0..2] -join ".") + "." + ([int]$parts[3] + 1)
+    foreach ($version in @($older, $newer)) {
+        Write-Host "Building installer $version$suffix..." -ForegroundColor Cyan
+        $builderArgs = @("-Version", $version)
+        if ($Diagnostics) { $builderArgs += "-Diagnostics" }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo "scripts\installer.ps1") @builderArgs | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "installer.ps1 failed." }
+    }
+    $SkipBuild = $true
+}
 if (-not $SkipBuild) {
     Write-Host "Building ($builder$(if ($Diagnostics) { ' -Diagnostics' }))..." -ForegroundColor Cyan
     $builderArgs = @()
@@ -159,6 +191,14 @@ if ($Installer) {
     }
     $setup = & $newest "TapCorrect"
     if (-not $setup) { throw "No installer of this kind in dist\ - run without -SkipBuild." }
+    if ($SilentUpdate) {
+        # The newest is the update; the one before it is installed first.
+        $update = $setup
+        $setup = Get-ChildItem (Join-Path $repo "dist") -Filter "TapCorrect-Setup-*.exe" |
+            Where-Object { $_.Name -match ('^TapCorrect-Setup-[0-9.]+' + $suffix + '\.exe$') -and $_.FullName -ne $update.FullName } |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (-not $setup) { throw "-SilentUpdate needs two installers of this kind in dist\." }
+    }
     Write-Host "Testing $($setup.Name)" -ForegroundColor Cyan
     $setupArg = " -Setup 'C:\pi\dist\$($setup.Name)'"
     if ($Upgrade) {
@@ -176,6 +216,29 @@ if ($Installer) {
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $resultsDir = if ($Keep) { Join-Path $keptDir $stamp } else { Join-Path $repo "build\sandbox\$stamp" }
 New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
+
+if ($SilentUpdate) {
+    # The update the sandbox's tapcorrect.com serves: the newer installer and
+    # its manifest, signed exactly like a release (UpdateManifest::
+    # VerifySignature), naming a URL on tapcorrect.com that exists only there.
+    if ($update.Name -notmatch '^TapCorrect-Setup-(?<version>[0-9]+(\.[0-9]+)*)') { throw "Unexpected name: $($update.Name)" }
+    $updateVersion = $Matches["version"]
+    $updateDir = Join-Path $resultsDir "update"
+    New-Item -ItemType Directory -Force -Path $updateDir | Out-Null
+    Copy-Item $update.FullName $updateDir
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $hash = ($sha.ComputeHash([IO.File]::ReadAllBytes($update.FullName)) | ForEach-Object { $_.ToString("x2") }) -join ""
+    $signed = "$updateVersion`nhttps://tapcorrect.com/sandbox-test/$($update.Name)`n$hash"
+    $key = [Security.Cryptography.CngKey]::Import([IO.File]::ReadAllBytes($SigningKey), [Security.Cryptography.CngKeyBlobFormat]::EccPrivateBlob)
+    $signer = New-Object Security.Cryptography.ECDsaCng($key)
+    $signer.HashAlgorithm = [Security.Cryptography.CngAlgorithm]::Sha256
+    $signature = ($signer.SignData([Text.Encoding]::UTF8.GetBytes($signed)) | ForEach-Object { $_.ToString("x2") }) -join ""
+    $manifestName = if ($Diagnostics) { "update-diagnostics.txt" } else { "update.txt" }
+    [IO.File]::WriteAllText((Join-Path $updateDir $manifestName), "$signed`n$signature`n")
+    Set-Content -Path (Join-Path $updateDir "version.txt") -Value $updateVersion -Encoding ASCII
+    Write-Host "  updating itself to $($update.Name)" -ForegroundColor Cyan
+    $setupArg += " -UpdateFiles 'C:\results\update'"
+}
 
 if ($Keep) {
     # The run, as a job for the kept sandbox; started first if there's none.

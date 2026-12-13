@@ -35,8 +35,10 @@ English and German, in browsers, Word, Notepad, chat apps and web editors.
 ## Privacy
 
 Nothing you type leaves your PC. There is no telemetry and no account. The
-only network request is the tray's update check: it reads one small,
-signed text file with the newest version number. Learned words are stored
+only network requests are the tray's update check, which reads one small
+signed text file with the newest version number, and for a newer version the
+download of the signed installer. Updates install in the background, without
+a prompt or notification. Learned words are stored
 in `%LOCALAPPDATA%\PredictiveInput\learned_words.txt`, a plain text file you
 can read and delete.
 

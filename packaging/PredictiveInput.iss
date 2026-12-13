@@ -9,6 +9,13 @@
 ; Updates and uninstalling never close the user's apps: the text service is
 ; loaded into every running app, so a file in use is renamed and deleted at
 ; the next restart instead (as build.ps1 does).
+;
+; It also registers the update task (src/tray/update_task.h): the tray starts
+; it when a newer signed version is out, and it runs this installer silently
+; as the local system account with /SYSTEMUPDATE=1 - no prompt, no window.
+; Run that way, it leaves out what belongs to a signed-in user (the autostart
+; entry, closing and starting the tray): each user's tray sees the new
+; version installed and restarts itself on it.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -102,23 +109,35 @@ Type: files; Name: "{autoprograms}\PredictiveInput.lnk"
 Name: "{autoprograms}\TapCorrect"; Filename: "{app}\PredictiveInputTray.exe"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PredictiveInputTray"; ValueData: """{app}\PredictiveInputTray.exe"""; Flags: uninsdeletevalue; Tasks: autostart
+; Per user: never from the update task, whose "user" is the system account
+; (the first install wrote them, and the uninstall log keeps them).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PredictiveInputTray"; ValueData: """{app}\PredictiveInputTray.exe"""; Flags: uninsdeletevalue; Tasks: autostart; Check: not IsSystemUpdate
 ; The tray's settings (language, exclusions, ...): removed with it.
-Root: HKCU; Subkey: "Software\PredictiveInput"; Flags: uninsdeletekey dontcreatekey
-Root: HKCU; Subkey: "Software\PredictiveInput"; ValueType: dword; ValueName: "ExpandShortcuts"; ValueData: 1; Tasks: shortcuts
+Root: HKCU; Subkey: "Software\PredictiveInput"; Flags: uninsdeletekey dontcreatekey; Check: not IsSystemUpdate
+Root: HKCU; Subkey: "Software\PredictiveInput"; ValueType: dword; ValueName: "ExpandShortcuts"; ValueData: 1; Tasks: shortcuts; Check: not IsSystemUpdate
+; What the update task did last (LastUpdate): removed with it.
+Root: HKLM; Subkey: "Software\PredictiveInput"; Flags: uninsdeletekey dontcreatekey
 
 [Run]
+; The update task, for the copy just installed (elevated, like the installer).
+Filename: "{app}\PredictiveInputTray.exe"; Parameters: "--register-update-task"; Flags: runhidden waituntilterminated
 ; As the user, not elevated like the installer itself.
 Filename: "{app}\PredictiveInputTray.exe"; Description: "{cm:LaunchTray}"; Flags: nowait postinstall runasoriginaluser skipifsilent
 ; The one-page guide on the website (not on a silent update).
 Filename: "https://tapcorrect.com/anleitung"; Description: "{cm:OpenGuide}"; Languages: de; Flags: shellexec nowait postinstall runasoriginaluser skipifsilent
 Filename: "https://tapcorrect.com/en/guide"; Description: "{cm:OpenGuide}"; Languages: en; Flags: shellexec nowait postinstall runasoriginaluser skipifsilent
-; An update from the tray runs silently: the tray it closed comes back.
-Filename: "{app}\PredictiveInputTray.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
+; A silent install by a user (not the update task, whose tray restarts
+; itself): the tray it closed comes back.
+Filename: "{app}\PredictiveInputTray.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent and not IsSystemUpdate
+
+[UninstallRun]
+Filename: "{app}\PredictiveInputTray.exe"; Parameters: "--unregister-update-task"; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterUpdateTask"
 
 [UninstallDelete]
 ; Copies an update moved aside (see MoveAside), if still there.
 Type: files; Name: "{app}\*.old"
+; The update task's downloads, if any are left.
+Type: filesandordirs; Name: "{app}\updates"
 ; The learned words - personal data, removed with the app.
 Type: filesandordirs; Name: "{localappdata}\PredictiveInput"
 
@@ -127,6 +146,12 @@ const
   WM_CLOSE = $0010;
   TrayWindowClass = 'PredictiveInputTrayWindow';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{36ABD995-0287-4300-A3EF-2D60D7EECFA9}_is1';
+
+// Run by the update task (src/tray/updater.cpp, InstallAsSystem).
+function IsSystemUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:SYSTEMUPDATE|0}') = '1';
+end;
 
 // Where this install goes: the folder of the installed copy if that is
 // directly under Program Files, otherwise Program Files\TapCorrect. A copy
@@ -194,7 +219,10 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
   begin
-    StopTray();
+    // The update task can't reach a user's tray (and it renames itself
+    // aside like the DLL); each tray restarts on the new version itself.
+    if not IsSystemUpdate() then
+      StopTray();
     MoveAside('PredictiveInputTIP.dll');
     MoveAside('PredictiveInputTray.exe');
   end;

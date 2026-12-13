@@ -13,7 +13,9 @@
     With -Setup, the real installer is tested as an end user would get it:
     installed silently, the typing tests run against the installed copy,
     then uninstalled - and checked that nothing is left registered or
-    running ("installer" in the summary).
+    running ("installer" in the summary). With -UpdateFiles as well, the
+    installed copy then updates itself silently to a newer one through the
+    update task, from a local stand-in for tapcorrect.com.
 #>
 param(
     # "app:language:field" entries, e.g. "edge:en:textarea".
@@ -38,7 +40,13 @@ param(
     [switch]$Kept,
     # A job's own results folder, and no shutdown after it (-Kept runs these).
     [string]$Results = "C:\results",
-    [switch]$NoShutdown
+    [switch]$NoShutdown,
+    # With -Setup: a folder with a newer installer, its signed manifest
+    # (update.txt or update-diagnostics.txt) and version.txt. tapcorrect.com
+    # is pointed at a local server for it (sandbox_update_server.ps1), and
+    # the installed tray has to update itself silently through the update
+    # task: no prompt, no notification, the tray back on the new version.
+    [string]$UpdateFiles = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -125,6 +133,61 @@ function Report([string]$name, [bool]$ok, [string]$detail = "") {
     Add-Content -Path $installerLog -Value ("{0,-50} {1}   {2}" -f $name, $(if ($ok) { "PASS" } else { "FAIL" }), $detail)
 }
 
+# Watches for notifications while it runs: every visible window of the
+# shell's notification hosts (ShellExperienceHost, ShellHost), or whose
+# title says "notification" (a toast or balloon shows as "Neue
+# Benachrichtigung" / "New notification"), that wasn't there when it
+# started, one line each in $file. A background job; stop it with
+# Stop-Job.
+function StartNoticeWatcher([string]$file) {
+    Remove-Item $file -ErrorAction SilentlyContinue
+    Start-Job -ArgumentList $file -ScriptBlock {
+        param($file)
+        Add-Type @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class NoticeWatch {
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    public static List<string> Scan() {
+        var found = new List<string>();
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h)) return true;
+            var title = new StringBuilder(256);
+            GetWindowTextW(h, title, 256);
+            string t = title.ToString();
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            string process = "";
+            try { process = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
+            bool shell = process.Equals("ShellExperienceHost", StringComparison.OrdinalIgnoreCase) ||
+                process.Equals("ShellHost", StringComparison.OrdinalIgnoreCase);
+            if (shell || t.IndexOf("Benachrichtigung", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                t.IndexOf("notification", StringComparison.OrdinalIgnoreCase) >= 0) {
+                found.Add(h.ToInt64() + " " + process + " '" + t + "'");
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+"@
+        $baseline = @([NoticeWatch]::Scan())
+        Add-Content -Path "$file.baseline" -Value ($baseline -join "; ")
+        while ($true) {
+            foreach ($window in [NoticeWatch]::Scan()) {
+                if ($baseline -notcontains $window) { Add-Content -Path $file -Value "$(Get-Date -Format HH:mm:ss.fff) $window" }
+            }
+            Start-Sleep -Milliseconds 200
+        }
+    }
+}
+
 # Smart App Control in this throwaway Windows: some sandboxes start with it on
 # (state 1) and block every unsigned file, ours included; others in evaluation
 # (2), where everything runs. Turned off here so a run doesn't depend on which
@@ -154,6 +217,23 @@ Set-ItemProperty -Path $werKey -Name DumpType -Value 2 -Type DWord
 Set-ItemProperty -Path $werKey -Name DumpCount -Value 5 -Type DWord
 
 try {
+    if ($UpdateFiles) {
+        # tapcorrect.com is this Windows itself from now on: a certificate
+        # for it, trusted here, and the local server. The manifest is served
+        # only once the test is ready for it (C:\update-live gets it then):
+        # until then the tray finds nothing.
+        $live = "C:\update-live"
+        New-Item -ItemType Directory -Force -Path $live | Out-Null
+        Copy-Item (Join-Path $UpdateFiles "*.exe") $live
+        $cert = New-SelfSignedCertificate -DnsName "tapcorrect.com" -CertStoreLocation "Cert:\LocalMachine\My" -NotAfter (Get-Date).AddDays(2)
+        $rootStore = New-Object Security.Cryptography.X509Certificates.X509Store("Root", "LocalMachine")
+        $rootStore.Open("ReadWrite"); $rootStore.Add($cert); $rootStore.Close()
+        netsh http add sslcert ipport=0.0.0.0:443 certhash=$($cert.Thumbprint) "appid={5b0bd0c1-6a5c-4b1e-9d0e-3f7c1a2b9e41}" | Out-Null
+        Add-Content -Path "$env:WINDIR\System32\drivers\etc\hosts" -Value "`r`n127.0.0.1 tapcorrect.com"
+        Start-Process powershell.exe -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\pi\scripts\sandbox_update_server.ps1",
+            "-Root", $live, "-Log", (Join-Path $results "update-server.log") -WindowStyle Hidden
+        Start-Sleep -Seconds 2
+    }
     if ($Setup) {
         # A new install goes to Program Files\TapCorrect; an update stays in
         # the folder the old version was installed to if that's directly
@@ -202,6 +282,13 @@ try {
         # Shortcuts (text_shortcuts.h) are off unless the installer's task is checked.
         $expand = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).ExpandShortcuts
         Report "install: shortcuts off by default" (-not $expand) "$expand"
+        # The update task (update_task.h): the system account runs the
+        # installed tray; signed-in users may start it, never change it.
+        $task = Get-ScheduledTask -TaskName "TapCorrect Update" -ErrorAction SilentlyContinue
+        $taskRunsAs = if ($task) { $task.Principal.UserId } else { "" }
+        $taskRuns = if ($task) { "$($task.Actions[0].Execute) $($task.Actions[0].Arguments)" } else { "" }
+        Report "install: update task runs as the system account" ($taskRunsAs -in @("SYSTEM", "S-1-5-18")) "$taskRunsAs"
+        Report "install: update task runs the installed tray" ($taskRuns -eq "$install\PredictiveInputTray.exe --install-update") "$taskRuns"
         if ($PreviousDir) {
             # Left as it was: its files are no longer registered or started.
             Report "upgrade: the custom folder is left alone" (Test-Path (Join-Path $PreviousDir "PredictiveInputTray.exe"))
@@ -223,16 +310,12 @@ try {
             # has it.
             $edgeState = @(StaleApps $tray | Where-Object { $_ -like "*msedge.exe*" }) -join "; "
             Report "install: the app open before it has it or is named" ($edgeState -match "^(current|notyet)") $edgeState
-            # The notice is decided about 10 s after the tray's first start.
-            $version = [regex]::Match((Split-Path -Leaf $Setup), '[0-9]+(\.[0-9]+)+').Value
-            $noticeVersion = ""
-            for ($i = 0; $i -lt 40 -and $noticeVersion -ne $version; $i++) {
-                Start-Sleep -Milliseconds 500
-                $noticeVersion = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).RestartNoticeVersion
-            }
-            $noticeApps = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).RestartNoticeApps
-            $noticeRight = if ($edgeState -like "notyet*") { $noticeApps -like "*Edge*" } else { $noticeApps -notlike "*Edge*" }
-            Report "install: the notice names exactly the apps without it" ($noticeVersion -eq $version -and $noticeRight) "$noticeVersion`: '$noticeApps' (Edge: $edgeState)"
+            # No notice any more: an older tray noted the one it showed here,
+            # this one names such apps only in its menu. It was due about
+            # 10 s after the tray's first start.
+            Start-Sleep -Seconds 12
+            $noticeVersion = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).RestartNoticeVersion
+            Report "install: no notice" (-not $noticeVersion) "$noticeVersion"
             Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
             $restarted = StartWithTextService
@@ -247,15 +330,13 @@ try {
             $tray = Join-Path $install "PredictiveInputTray.exe"
             $older = @(StaleApps $tray | Where-Object { $_ -like "older*" })
             Report "upgrade: the app open across it is named as old" (($older -join " ") -like "*msedge.exe*") ($older -join "; ")
-            # The notice, once, about 10 s after the new tray's first start.
+            # No restart notice from the new tray (the old one may have
+            # noted its own first-install notice): an older tray showed it
+            # about 10 s after its first start of a new version.
             $version = [regex]::Match((Split-Path -Leaf $Setup), '[0-9]+(\.[0-9]+)+').Value
-            $noticeVersion = ""
-            for ($i = 0; $i -lt 40 -and $noticeVersion -ne $version; $i++) {
-                Start-Sleep -Milliseconds 500
-                $noticeVersion = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).RestartNoticeVersion
-            }
-            $noticeApps = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).RestartNoticeApps
-            Report "upgrade: restart notice names it" ($noticeVersion -eq $version -and $noticeApps -like "*Edge*") "$noticeVersion`: $noticeApps"
+            Start-Sleep -Seconds 12
+            $noticeVersion = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).RestartNoticeVersion
+            Report "upgrade: no restart notice" ($noticeVersion -ne $version) "$noticeVersion"
             # Every Edge process goes, so the next window is a new browser.
             Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
@@ -294,6 +375,116 @@ try {
         $registration = Start-Process -FilePath $regsvr32 -ArgumentList "/s", "`"$dll`"" -Wait -PassThru
         Write-Host "regsvr32 exit code: $($registration.ExitCode)"
         if ($registration.ExitCode -ne 0) { throw "Registering the text service failed ($($registration.ExitCode))." }
+    }
+
+    if ($UpdateFiles) {
+        $tray = Join-Path $install "PredictiveInputTray.exe"
+        $newVersion = (Get-Content (Join-Path $UpdateFiles "version.txt") -Raw).Trim()
+        $uninstallKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{36ABD995-0287-4300-A3EF-2D60D7EECFA9}_is1"
+        $autostartBefore = (Get-ItemProperty -Path $runKey -Name PredictiveInputTray -ErrorAction SilentlyContinue).PredictiveInputTray
+
+        # The watcher has to see a notification when there is one: a balloon
+        # from a throwaway process first.
+        $notices = Join-Path $results "notices.txt"
+        $watcher = StartNoticeWatcher $notices
+        Start-Sleep -Seconds 3
+        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile", "-Command",
+            "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$n = New-Object System.Windows.Forms.NotifyIcon; `$n.Icon = [System.Drawing.SystemIcons]::Information; `$n.Visible = `$true; `$n.ShowBalloonTip(5000, 'Control', 'The watcher has to see this.', 'Info'); for (`$i = 0; `$i -lt 80; `$i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }; `$n.Dispose()"
+        for ($i = 0; $i -lt 40 -and -not (Test-Path $notices); $i++) { Start-Sleep -Milliseconds 500 }
+        $control = if (Test-Path $notices) { @(Get-Content $notices) -join "; " } else { "" }
+        Report "silent update: the watcher sees a test notification" ([bool]$control) $control
+        Stop-Job $watcher; Remove-Job $watcher -Force
+        Start-Sleep -Seconds 9
+        Get-Process ShellExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 3
+
+        # The manifest goes live, the tray is started afresh (its first check
+        # comes a minute later), and an app stays open across the update.
+        Copy-Item (Join-Path $UpdateFiles "update*.txt") $live
+        $check = Join-Path $results "check-update.txt"
+        Start-Process -FilePath $tray -ArgumentList "--check-update", "`"$check`"" -Wait
+        $checked = if (Test-Path $check) { @(Get-Content $check) -join " | " } else { "" }
+        Report "silent update: the signed test manifest is accepted" ($checked -like "*ok $newVersion*") $checked
+        Get-Process PredictiveInputTray -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Seconds 1
+        $watcher = StartNoticeWatcher $notices
+        Start-Process -FilePath $tray
+        $trayStarted = Get-Date
+        $openAcross = StartWithTextService
+        Report "silent update: an app has the old text service" ($null -ne $openAcross)
+
+        # The tray's first check, the task, the download and the install.
+        $installed = ""
+        for ($i = 0; $i -lt 300 -and $installed -ne $newVersion; $i++) {
+            Start-Sleep -Seconds 1
+            $installed = (Get-ItemProperty -Path $uninstallKey -ErrorAction SilentlyContinue).DisplayVersion
+        }
+        $lastUpdate = (Get-ItemProperty "HKLM:\SOFTWARE\PredictiveInput" -ErrorAction SilentlyContinue).LastUpdate
+        # The installer's log, from the system account's temp folder.
+        $setupLogs = Join-Path $results "system-setup-logs"
+        New-Item -ItemType Directory -Force -Path $setupLogs | Out-Null
+        foreach ($temp in @("$env:WINDIR\SystemTemp", "$env:WINDIR\Temp")) {
+            Get-ChildItem $temp -Filter "Setup Log*.txt" -ErrorAction SilentlyContinue | Copy-Item -Destination $setupLogs -ErrorAction SilentlyContinue
+        }
+        if ($installed -ne $newVersion) {
+            # The same installer run as the system account without the tray in
+            # between, to tell its own failure from the way it was started.
+            $diag = "C:\diag"
+            New-Item -ItemType Directory -Force -Path $diag | Out-Null
+            $newSetup = (Get-ChildItem $live -Filter "*.exe" | Select-Object -First 1).FullName
+            $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"`"$newSetup`" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SYSTEMUPDATE=1 /LOG=`"$diag\setup.log`" & echo %errorlevel% > `"$diag\exit.txt`"`""
+            Register-ScheduledTask -TaskName "PiDiag" -Action $action -User "SYSTEM" -RunLevel Highest -Force | Out-Null
+            Start-ScheduledTask -TaskName "PiDiag"
+            for ($i = 0; $i -lt 180 -and -not (Test-Path "$diag\exit.txt"); $i++) { Start-Sleep -Seconds 1 }
+            Copy-Item "$diag\*" $setupLogs -ErrorAction SilentlyContinue
+            Write-Host "Diagnostic install as SYSTEM: exit $(Get-Content "$diag\exit.txt" -ErrorAction SilentlyContinue)"
+            Unregister-ScheduledTask -TaskName "PiDiag" -Confirm:$false
+        }
+        Report "silent update: installed by the update task" ($installed -eq $newVersion -and $lastUpdate -eq "$newVersion installed") "$installed after $([int]((Get-Date) - $trayStarted).TotalSeconds) s; LastUpdate: $lastUpdate"
+        # The tray restarts itself on it, as the user.
+        $newTray = $null
+        for ($i = 0; $i -lt 60 -and -not $newTray; $i++) {
+            Start-Sleep -Seconds 1
+            $newTray = Get-CimInstance Win32_Process -Filter "Name = 'PredictiveInputTray.exe'" |
+                Where-Object { $_.CreationDate -gt $trayStarted.AddSeconds(5) -and $_.CommandLine -notlike "*--*" } | Select-Object -First 1
+        }
+        $owner = if ($newTray) { (Invoke-CimMethod -InputObject $newTray -MethodName GetOwner).User } else { "" }
+        # Not the update task's own process (the system account, session 0).
+        $trays = @(Get-Process PredictiveInputTray -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -ne 0 }).Count
+        Report "silent update: the tray restarted itself on it" ($newTray -and $newTray.ExecutablePath -eq $tray -and $trays -eq 1) "$($newTray.ExecutablePath), $trays running"
+        Report "silent update: the tray runs as the user" ($owner -eq $env:USERNAME) "$owner"
+        $older = @(StaleApps $tray | Where-Object { $_ -like "older*" })
+        Report "silent update: the open app is named as old" (($older -join " ") -like "*msedge.exe*") ($older -join "; ")
+        $autostart = (Get-ItemProperty -Path $runKey -Name PredictiveInputTray -ErrorAction SilentlyContinue).PredictiveInputTray
+        Report "silent update: autostart left as it was" ($autostart -eq $autostartBefore) "$autostart"
+        Start-Sleep -Seconds 12
+        Stop-Job $watcher; Remove-Job $watcher -Force
+        $seen = if (Test-Path $notices) { @(Get-Content $notices) -join "; " } else { "" }
+        Report "silent update: no notification" (-not $seen) $seen
+        $noticeVersion = (Get-ItemProperty "HKCU:\Software\PredictiveInput" -ErrorAction SilentlyContinue).RestartNoticeVersion
+        Report "silent update: no restart notice" ($noticeVersion -ne $newVersion) "$noticeVersion"
+
+        # A signed-in user without administrator rights may start the task
+        # (it finds nothing newer now and exits), but not change it.
+        $password = ConvertTo-SecureString ("Pi-" + [guid]::NewGuid().ToString("N") + "!a") -AsPlainText -Force
+        New-LocalUser -Name "pitest" -Password $password -AccountNeverExpires | Out-Null
+        Add-LocalGroupMember -Group (Get-LocalGroup -SID "S-1-5-32-545").Name -Member "pitest"
+        Start-Service seclogon -ErrorAction SilentlyContinue
+        $credential = New-Object Management.Automation.PSCredential("pitest", $password)
+        $asUser = {
+            param($arguments)
+            $out = Join-Path $env:TEMP ("pitest-" + [guid]::NewGuid().ToString("N") + ".txt")
+            $p = Start-Process schtasks.exe -ArgumentList $arguments -Credential $credential -WorkingDirectory $env:WINDIR -Wait -PassThru `
+                -RedirectStandardOutput $out -RedirectStandardError "$out.err" -WindowStyle Hidden
+            "$($p.ExitCode) $((Get-Content $out, "$out.err" -ErrorAction SilentlyContinue) -join ' ')"
+        }
+        $ran = & $asUser '/run /tn "TapCorrect Update"'
+        Report "update task: a standard user may start it" ($ran -like "0 *") $ran
+        $changed = & $asUser '/change /tn "TapCorrect Update" /disable'
+        $task = Get-ScheduledTask -TaskName "TapCorrect Update" -ErrorAction SilentlyContinue
+        Report "update task: a standard user can't change it" ($changed -notlike "0 *" -and $task.State -ne "Disabled") "$changed; $($task.State)"
+        Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
     }
 
     # A silent install starts the tray (PredictiveInput.iss, "Check:
@@ -482,6 +673,7 @@ public static class TrayMenuShot {
         # The uninstaller hands off to a copy of itself and returns at once.
         for ($i = 0; $i -lt 60 -and (Test-Path $uninstaller); $i++) { Start-Sleep -Milliseconds 500 }
         Report "uninstall: text service unregistered" (-not (Test-Path $clsidKey))
+        Report "uninstall: update task removed" (-not (Get-ScheduledTask -TaskName "TapCorrect Update" -ErrorAction SilentlyContinue))
         Report "uninstall: tray stopped" (-not (Get-Process PredictiveInputTray -ErrorAction SilentlyContinue))
         Report "uninstall: not started with Windows" (-not (Get-ItemProperty -Path $runKey -Name PredictiveInputTray -ErrorAction SilentlyContinue))
         Report "uninstall: settings removed" (-not (Test-Path "HKCU:\Software\PredictiveInput"))

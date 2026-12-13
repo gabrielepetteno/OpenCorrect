@@ -14,6 +14,8 @@ add_executable(PredictiveInputTray WIN32
     tray_icon.cpp
     updater.h
     updater.cpp
+    update_task.h
+    update_task.cpp
     installer_file.h
     installer_file.cpp
     resource.rc
@@ -65,4 +67,6 @@ target_link_libraries(PredictiveInputTray PRIVATE
     bcrypt
     netapi32
     comctl32
+    taskschd
+    oleaut32
 )

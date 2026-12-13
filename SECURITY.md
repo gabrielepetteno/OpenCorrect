@@ -7,8 +7,8 @@ report one privately first.
 ## Supported versions
 
 Only the newest release gets security fixes. The tray checks for updates on
-its own and offers the new version; the version you have is shown in the
-tray menu.
+its own and installs a new version in the background; the version you have
+is shown in the tray menu.
 
 ## Reporting a vulnerability
 
