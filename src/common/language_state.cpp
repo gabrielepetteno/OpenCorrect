@@ -49,10 +49,24 @@ namespace
         // 1: shortcuts are written out (IsShortcutsOn) - off by default, and
         // under a tray built before the field.
         LONG expandShortcuts;
+        // The languages the user writes in (LanguageState::Bit); 0, a tray
+        // built before the field, means English and German.
+        LONG languages;
     };
 
     HANDLE g_mappingHandle = nullptr;
     volatile SharedState *g_mappedState = nullptr;
+
+    bool SpanishWindows()
+    {
+        return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+    }
+
+    LanguageState::Language FromValue(long value)
+    {
+        return value == 1 ? LanguageState::Language::German
+            : value == 2 ? LanguageState::Language::Spanish : LanguageState::Language::English;
+    }
 
     LanguageState::Language ReadFromRegistry()
     {
@@ -60,9 +74,18 @@ namespace
         DWORD size = sizeof(value);
         LSTATUS status = RegGetValueW(HKEY_CURRENT_USER, kRegistryKeyPath, kRegistryValueName,
             RRF_RT_REG_DWORD, nullptr, &value, &size);
+        // Nothing chosen yet: Spanish on a Spanish Windows (where it's
+        // ticked by default), English otherwise, as always.
         if (status != ERROR_SUCCESS)
-            return LanguageState::Language::English;
-        return value == 1 ? LanguageState::Language::German : LanguageState::Language::English;
+            return SpanishWindows() ? LanguageState::Language::Spanish : LanguageState::Language::English;
+        return FromValue(static_cast<long>(value));
+    }
+
+    // Only the languages there are, at least one.
+    unsigned ValidLanguages(unsigned languages)
+    {
+        languages &= (1u << LanguageState::kLanguageCount) - 1;
+        return languages != 0 ? languages : LanguageState::kEnglishAndGerman;
     }
 
     void WriteToRegistry(LanguageState::Language language)
@@ -173,6 +196,7 @@ namespace
             g_mappedState->diagnostics = static_cast<LONG>(ReadDwordFromRegistry(L"Diagnostics", 0));
             g_mappedState->autoDetectOff = ReadDwordFromRegistry(L"AutoDetectLanguage", 1) == 0 ? 1 : 0;
             g_mappedState->expandShortcuts = ReadDwordFromRegistry(L"ExpandShortcuts", 0) != 0 ? 1 : 0;
+            g_mappedState->languages = static_cast<LONG>(LanguageState::LanguagesSetting());
         }
     }
 
@@ -209,8 +233,7 @@ namespace LanguageState
         LPVOID view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, sizeof(SharedState));
         if (view != nullptr)
         {
-            result = static_cast<const SharedState *>(view)->language == 1
-                ? Language::German : Language::English;
+            result = FromValue(static_cast<const SharedState *>(view)->language);
             UnmapViewOfFile(view);
         }
         CloseHandle(mapping);
@@ -361,6 +384,37 @@ namespace LanguageState
         EnsureMappingOpenForWrite();
         if (g_mappedState != nullptr)
             g_mappedState->expandShortcuts = on ? 1 : 0;
+    }
+
+    unsigned ReadLanguages()
+    {
+        HANDLE mapping = ProcessSecurity::OpenMappingForRead(kSharedMemoryName);
+        if (mapping == nullptr)
+            return LanguagesSetting();
+        unsigned result = kEnglishAndGerman;
+        LPVOID view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, sizeof(SharedState));
+        if (view != nullptr)
+        {
+            result = ValidLanguages(static_cast<unsigned>(static_cast<const SharedState *>(view)->languages));
+            UnmapViewOfFile(view);
+        }
+        CloseHandle(mapping);
+        return result;
+    }
+
+    unsigned LanguagesSetting()
+    {
+        unsigned fallback = kEnglishAndGerman | (SpanishWindows() ? Bit(Language::Spanish) : 0u);
+        return ValidLanguages(ReadDwordFromRegistry(L"Languages", fallback));
+    }
+
+    void WriteLanguages(unsigned languages)
+    {
+        languages = ValidLanguages(languages);
+        WriteDwordToRegistry(L"Languages", languages);
+        EnsureMappingOpenForWrite();
+        if (g_mappedState != nullptr)
+            g_mappedState->languages = static_cast<LONG>(languages);
     }
 
     bool IsAutoDetectSetting()

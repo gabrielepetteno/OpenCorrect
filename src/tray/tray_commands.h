@@ -25,6 +25,10 @@ namespace TrayCommands
     constexpr UINT kMenuIdSettings = 1017;
     // The app last in the foreground: excluded, or included again.
     constexpr UINT kMenuIdLastApp = 1018;
+    constexpr UINT kMenuIdSpanish = 1019;
+    // A language the user writes in, ticked or not: kMenuIdWrittenBase +
+    // LanguageState::Language.
+    constexpr UINT kMenuIdWrittenBase = 1020;
     // Highlight color: kMenuIdHighlightBase + preset index, and soft/strong.
     constexpr UINT kMenuIdHighlightStrong = 1099;
     constexpr UINT kMenuIdHighlightBase = 1100;

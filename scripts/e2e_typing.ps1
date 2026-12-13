@@ -45,8 +45,9 @@ param(
     [string]$App = "chrome",
 
     # Predictor language for the test (en: "teh" -> "the", de: "haus" ->
-    # "Haus"). Set in shared memory for the test only, restored afterwards.
-    [ValidateSet("en", "de")]
+    # "Haus", es: "tambien" -> "tambien" with its accent, a short suite of
+    # its own). Set in shared memory for the test only, restored afterwards.
+    [ValidateSet("en", "de", "es")]
     [string]$Language = "en",
 
     [string]$WorkDir = (Join-Path $env:TEMP "pi_e2e"),
@@ -636,7 +637,7 @@ function Clear-Field {
 # name capitalization instead of "teh" - see the -App help above. The
 # prefix is a digit, not a word: Word would capitalize a first *word*
 # itself ("und" -> "Und"), and digits are too short for us to touch.
-$languageValue = if ($Language -eq "de") { 1 } else { 0 }
+$languageValue = if ($Language -eq "de") { 1 } elseif ($Language -eq "es") { 2 } else { 0 }
 if ($languageValue -eq 1) { $word = "haus"; $corrected = "Haus" }
 else { $word = "teh"; $corrected = "the" }
 $prefixWord = "1"
@@ -656,6 +657,11 @@ $expectedProcess = @{ chrome = "chrome"; edge = "msedge"; firefox = "firefox"; n
 $previousEnabled = [PiE2E]::SetSharedField(4, 1)
 if ($previousEnabled -lt 0) { throw "PredictiveInputTray.exe isn't running, or is an older build - (re)start it first." }
 $previousLanguage = [PiE2E]::SetSharedField(0, $languageValue)
+# The languages written (offset 52, a bit per language: English 1, German 2,
+# Spanish 4): all three for the Spanish suite, so it also detects Spanish
+# typed with the tray on German.
+$previousLanguages = -1
+if ($Language -eq "es") { $previousLanguages = [PiE2E]::SetSharedField(52, 7) }
 $previousHighlight = $null
 if ($Highlight) {
     $parts = $Highlight.Split(",")
@@ -1011,6 +1017,45 @@ try {
         Clear-Field
         Write-Host ""
         Write-Host "App: $App, $Field field (pid $targetPid) - DLL: $build" -ForegroundColor Cyan
+        $results | Format-Table -AutoSize | Out-String -Width 400 | Write-Host
+        return
+    }
+
+    # Spanish: accents put in where only one form exists, both forms kept
+    # where both are words, a typo, Backspace taking a correction back, and
+    # Spanish detected after three clear words with the tray on German.
+    if ($Language -eq "es") {
+        $e = [char]0x00E9; $o = [char]0x00F3
+        if ($previousLanguages -lt 0) { throw "The tray is an older build without the languages field - restart it on this build first." }
+        Clear-Field
+        [PiE2E]::TypeText("1 tambien"); Settle 500
+        $popupSeen = [PiE2E]::IsPopupVisible($targetPid)
+        [PiE2E]::Tap(0x20); Settle 700
+        Check "es: tambien + Space -> accent put in" "1 tambi${e}n "
+        [PiE2E]::Tap(0x08); Settle 700
+        Check "es: then Backspace -> as typed" "1 tambien"
+        Clear-Field
+        [PiE2E]::TypeText("1 cancion"); Settle 500
+        [PiE2E]::Tap(0x20); Settle 700
+        Check "es: cancion + Space -> cancion with its accent" "1 canci${o}n "
+        Clear-Field
+        [PiE2E]::TypeText("1 esta"); Settle 500
+        [PiE2E]::Tap(0x20); Settle 700
+        Check "es: esta + Space -> left alone (esta and esta with accent are both words)" "1 esta "
+        Clear-Field
+        [PiE2E]::TypeText("1 qeu"); Settle 500
+        [PiE2E]::Tap(0x20); Settle 700
+        Check "es: qeu + Space -> que" "1 que "
+        Clear-Field
+        [void][PiE2E]::SetSharedField(0, 1)
+        [PiE2E]::TypeText("1 muchas gracias por tu ayuda tambien"); Settle 500
+        [PiE2E]::Tap(0x20); Settle 700
+        Check "es: tray on German, Spanish typed -> detected, accent put in" "1 muchas gracias por tu ayuda tambi${e}n "
+        [void][PiE2E]::SetSharedField(0, $languageValue)
+        Clear-Field
+        Write-Host ""
+        Write-Host "App: $App, Spanish (pid $targetPid) - DLL: $build" -ForegroundColor Cyan
+        Write-Host "Popup visible while typing 'tambien': $popupSeen" -ForegroundColor Cyan
         $results | Format-Table -AutoSize | Out-String -Width 400 | Write-Host
         return
     }
@@ -1667,6 +1712,7 @@ finally {
     & $script:restoreDiagnostics
     if ($script:undoExclusion) { & $script:undoExclusion }
     [void][PiE2E]::SetSharedField(0, $previousLanguage)
+    if ($previousLanguages -ge 0) { [void][PiE2E]::SetSharedField(52, $previousLanguages) }
     [void][PiE2E]::SetSharedField(4, $previousEnabled)
     if ($previousHighlight) {
         [void][PiE2E]::SetSharedField(16, $previousHighlight[0])

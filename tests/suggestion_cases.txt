@@ -4,7 +4,7 @@
 #
 #   language | text before the caret | text after Space (the space itself left off) [| bar]
 #
-# language: en or de. The text is the whole field (so a word at its start
+# language: en, de or es (with a keyboard: de/qwertz, es/es). The text is the whole field (so a word at its start
 # is a sentence start); "\n" is a line break. The optional bar column is
 # what the middle and right slots show, "middle / right", "-" for empty.
 # When you fix a bug or settle a behavior, add a line for it here.
@@ -751,3 +751,40 @@ en/qwerty | 1 vLT | 1 vLT
 de/qwertz | 1 weitergef | 1 weitergeführt
 # The shorter completion only when the longer goes on from it.
 de/qwertz | 1 mand | 1 Mandanten
+
+# Spanish. A missing accent is fixed where the list has only the accented
+# form; where both are words ("esta"/"está", "mas"/"más", "si"/"sí") the word
+# stays as typed.
+es | 1 tambien | 1 también
+es | 1 despues | 1 después
+es | 1 nino | 1 niño
+es | 1 cancion | 1 canción
+es | 1 corazon | 1 corazón
+es | 1 telefono | 1 teléfono
+es | 1 esta | 1 esta
+es | 1 está | 1 está
+es | 1 mas | 1 mas
+es | 1 si | 1 si
+es | 1 sí | 1 sí
+es | 1 el | 1 el
+# Typos as anywhere else, also with accents in the word.
+es | 1 qeu | 1 que
+es | 1 tambein | 1 también
+es | 1 grcias | 1 gracias
+# Weekdays, months and languages are small; countries and names capital.
+es | 1 lunes | 1 lunes
+es | 1 enero | 1 enero
+es | 1 inglés | 1 inglés
+es | 1 españa | 1 España
+es | 1 madrid | 1 Madrid
+# The opening question and exclamation marks belong to their sentence.
+es | ¿que | ¿Que
+es | hola. ¡vamos | hola. ¡Vamos
+es | Hola, ¿que | Hola, ¿que
+es | ¿donde | ¿Donde
+# The n with tilde is a key of its own on a Spanish keyboard, next to l.
+es/es | 1 selor | 1 señor
+es/es | 1 pequelo | 1 pequeño
+# Abbreviations stay.
+es | 1 xq | 1 xq
+es | 1 etc | 1 etc

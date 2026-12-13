@@ -92,6 +92,17 @@ private:
     // there - loading ~25k words up front each time would make every one of those
     // activations slow and memory-hungry for nothing.
     void EnsureDictionariesLoaded();
+    // The Spanish word lists, loaded the first time Spanish is ticked or
+    // selected (most users never write it: each app would carry them).
+    void EnsureSpanishLoaded();
+    SuggestionEngine &EngineFor(LanguageDetector::Language language);
+    // Every engine, loaded or not (settings apply to all three).
+    template <typename F> void ForEachEngine(F f)
+    {
+        f(_english);
+        f(_german);
+        f(_spanish);
+    }
     void SetFocusedContext(ITfContext *context);
     void LogCurrentTextContext(ITfContext *pic, TfEditCookie ec);
 
@@ -133,7 +144,7 @@ private:
         std::wstring before;          // up to kContextWindow characters
         bool reachesDocumentStart = false;
         Suggestions suggestions;
-        bool german = false;
+        LanguageDetector::Language language = LanguageDetector::Language::English;
         ITfRange *wordRange = nullptr;
     };
     bool ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret &out);
@@ -325,7 +336,7 @@ private:
     bool _middleIsAutocorrect = false;
     std::wstring _rightSuggestion;
 
-    // English and German are two complete, parallel sets of
+    // English, German and Spanish are complete, parallel sets of
     // dictionary/autocorrector/names data - never merged, never both
     // active at once. Which one RefreshSuggestions uses each call is
     // detected from the text before the caret (_detector), starting from
@@ -337,7 +348,9 @@ private:
     // suggest lives in SuggestionEngine (src/prediction), tested by tests/.
     SuggestionEngine _english;
     SuggestionEngine _german;
-    // Which of the two the text before the caret is written in - the tray's
+    SuggestionEngine _spanish;
+    bool _spanishLoaded = false;
+    // Which of them the text before the caret is written in - the tray's
     // language is only the starting point (see language_detector.h). Built
     // on the engines' word lists, so declared after them.
     LanguageDetector _detector{ _english.GetPredictor().GetDictionary(), _german.GetPredictor().GetDictionary() };
@@ -349,8 +362,8 @@ private:
     // pasted, not dismissed) - NoticeFinishedWord adds it once it's done.
     bool _lastWordTyped = false;
     // The language the last refresh used.
-    bool _typingGerman = false;
-    // The Windows keyboard layout both engines' adjacent-key typo costs
+    LanguageDetector::Language _typingLanguage = LanguageDetector::Language::English;
+    // The Windows keyboard layout the engines' adjacent-key typo costs
     // were last built from (RefreshSuggestions follows changes).
     HKL _keyboardLayout = nullptr;
     // Whether the last refresh was in a prose field (see IsProseField in

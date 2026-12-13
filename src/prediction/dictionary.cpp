@@ -10,14 +10,21 @@
 
 namespace
 {
+    // By the letter without its accent: "arbol" typed finds "\u00e1rbol" in the
+    // same bucket (Casing::Base).
+    size_t BucketLetter(wchar_t c)
+    {
+        return static_cast<size_t>(Casing::Base(Casing::Lower(c)));
+    }
+
     size_t BucketKey(wchar_t firstChar, size_t length)
     {
-        return (static_cast<size_t>(Casing::Lower(firstChar)) << 8) | length;
+        return (BucketLetter(firstChar) << 8) | length;
     }
 
     size_t BucketKey(wchar_t firstChar, wchar_t secondChar, size_t length)
     {
-        return (static_cast<size_t>(Casing::Lower(firstChar)) << 32) | (static_cast<size_t>(Casing::Lower(secondChar)) << 8) | length;
+        return (BucketLetter(firstChar) << 32) | (BucketLetter(secondChar) << 8) | length;
     }
 
     std::wstring ToLower(std::wstring_view text)

@@ -1,0 +1,60 @@
+#pragma once
+
+#include "../common/language_state.h"
+#include "tray_text.h"
+
+#include <array>
+#include <vector>
+
+// The languages as the tray shows them: named in the tray's own language,
+// the one of this Windows first (German, else Spanish, else English), and
+// only those the user writes in where a choice is offered.
+namespace TrayLanguages
+{
+    using Language = LanguageState::Language;
+
+    inline const wchar_t *Name(Language language)
+    {
+        switch (language)
+        {
+        case Language::German: return TrayText::Pick(L"German", L"Deutsch");
+        case Language::Spanish: return TrayText::Pick(L"Spanish", L"Spanisch");
+        default: return TrayText::Pick(L"English", L"Englisch");
+        }
+    }
+
+    inline std::array<Language, LanguageState::kLanguageCount> InOrder()
+    {
+        if (TrayText::German())
+            return { Language::German, Language::English, Language::Spanish };
+        if (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH)
+            return { Language::Spanish, Language::English, Language::German };
+        return { Language::English, Language::German, Language::Spanish };
+    }
+
+    // The languages the user writes in, in that order.
+    inline std::vector<Language> Written()
+    {
+        unsigned written = LanguageState::LanguagesSetting();
+        std::vector<Language> result;
+        for (Language language : InOrder())
+        {
+            if ((written & LanguageState::Bit(language)) != 0)
+                result.push_back(language);
+        }
+        return result;
+    }
+
+    // The language after current among those written, for the language
+    // shortcut: round and round.
+    inline Language Next(Language current)
+    {
+        std::vector<Language> written = Written();
+        for (size_t i = 0; i < written.size(); ++i)
+        {
+            if (written[i] == current)
+                return written[(i + 1) % written.size()];
+        }
+        return written.empty() ? current : written.front();
+    }
+}

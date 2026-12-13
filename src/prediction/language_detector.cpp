@@ -49,41 +49,55 @@ size_t TypedWords::FindBefore(std::wstring_view lowerWord, size_t before, size_t
 }
 
 LanguageDetector::LanguageDetector(const Dictionary &english, const Dictionary &german)
-    : _english(english)
-    , _german(german)
 {
+    _lists[static_cast<int>(Language::English)] = &english;
+    _lists[static_cast<int>(Language::German)] = &german;
+}
+
+void LanguageDetector::SetDictionary(Language language, const Dictionary *dictionary)
+{
+    _lists[static_cast<int>(language)] = dictionary;
+}
+
+float LanguageDetector::PairEvidence(Language a, Language b, std::wstring_view lowerWord) const
+{
+    const Dictionary *listA = _lists[static_cast<int>(a)];
+    const Dictionary *listB = _lists[static_cast<int>(b)];
+    if (listA == nullptr || listB == nullptr)
+        return 0.0f;
+    int countA = listA->FrequencyOf(lowerWord);
+    int countB = listB->FrequencyOf(lowerWord);
+    if (countA == 0 && countB == 0)
+        return 0.0f; // a name, a typo, a word neither list has: no evidence
+    // How common the word is in each list, relative to the list's size;
+    // +1 so a word only one list has gets a large but finite ratio.
+    double shareA = (countA + 1.0) / static_cast<double>((std::max<int64_t>)(1, listA->TotalFrequency()));
+    double shareB = (countB + 1.0) / static_cast<double>((std::max<int64_t>)(1, listB->TotalFrequency()));
+    float evidence = static_cast<float>(std::log(shareA / shareB));
+    return std::clamp(evidence, -settings.maxWordEvidence, settings.maxWordEvidence);
 }
 
 float LanguageDetector::WordEvidence(std::wstring_view lowerWord) const
 {
-    int english = _english.FrequencyOf(lowerWord);
-    int german = _german.FrequencyOf(lowerWord);
-    if (english == 0 && german == 0)
-        return 0.0f; // a name, a typo, a word neither list has: no evidence
-    // How common the word is in each list, relative to the list's size;
-    // +1 so a word only one list has gets a large but finite ratio.
-    double englishShare = (english + 1.0) / static_cast<double>((std::max<int64_t>)(1, _english.TotalFrequency()));
-    double germanShare = (german + 1.0) / static_cast<double>((std::max<int64_t>)(1, _german.TotalFrequency()));
-    float evidence = static_cast<float>(std::log(germanShare / englishShare));
-    return std::clamp(evidence, -settings.maxWordEvidence, settings.maxWordEvidence);
+    return PairEvidence(Language::German, Language::English, lowerWord);
 }
 
-float LanguageDetector::Evidence(std::wstring_view text, const TypedWords *typed, bool lastWordTyped,
-    int *clearEnglish, int *clearGerman) const
+std::vector<LanguageDetector::CountedWord> LanguageDetector::CountedWords(std::wstring_view text,
+    const TypedWords *typed, bool lastWordTyped) const
 {
     // How far back in what was typed a word may be found (a word typed and
     // then corrected is in there twice), and how many words of the text in
     // a row may be missing from it before the typed stretch ends.
     constexpr size_t kTypedWindow = 4;
     constexpr int kMaxMisses = 1;
+    std::vector<CountedWord> counted;
     size_t typedPosition = typed != nullptr ? typed->Size() : 0;
     int misses = 0;
-    float evidence = 0.0f;
     float weight = 1.0f;
     size_t end = text.size();
     // The word being typed, right at the caret, if there is one.
     bool atCaret = end > 0 && std::iswalnum(text[end - 1]);
-    for (int words = 0; words < settings.contextWords && end > 0;)
+    while (static_cast<int>(counted.size()) < settings.contextWords && end > 0)
     {
         // Skip to the end of the previous word, noting a sentence end on
         // the way.
@@ -132,25 +146,73 @@ float LanguageDetector::Evidence(std::wstring_view text, const TypedWords *typed
                 misses = 0;
             }
         }
-        float said = WordEvidence(word);
+        counted.push_back({ std::move(word), weight });
+    }
+    return counted;
+}
+
+float LanguageDetector::Evidence(std::wstring_view text, const TypedWords *typed, bool lastWordTyped,
+    int *clearEnglish, int *clearGerman) const
+{
+    float evidence = 0.0f;
+    for (const CountedWord &counted : CountedWords(text, typed, lastWordTyped))
+    {
+        float said = WordEvidence(counted.word);
         if (clearGerman != nullptr && said >= settings.clearWordEvidence)
             ++*clearGerman;
         if (clearEnglish != nullptr && said <= -settings.clearWordEvidence)
             ++*clearEnglish;
-        evidence += weight * said;
-        ++words;
+        evidence += counted.weight * said;
     }
     return evidence;
 }
 
 LanguageDetector::Language LanguageDetector::Detect(std::wstring_view textBeforeCaret, Language selected,
-    const TypedWords *typed, bool lastWordTyped) const
+    const TypedWords *typed, bool lastWordTyped, unsigned allowed) const
 {
-    int clearEnglish = 0;
-    int clearGerman = 0;
-    float evidence = Evidence(textBeforeCaret, typed, lastWordTyped, &clearEnglish, &clearGerman);
-    evidence += selected == Language::German ? settings.selectedBias : -settings.selectedBias;
-    Language detected = evidence > 0.0f ? Language::German : Language::English;
-    int forDetected = detected == Language::German ? clearGerman : clearEnglish;
-    return detected != selected && forDetected < settings.wordsToSwitch ? selected : detected;
+    // Each other language that takes part is weighed against the selected
+    // one, word by word (with two languages exactly the German/English
+    // evidence above): it takes over when its evidence beats the tray's
+    // bias and enough words clearly belong to it - clearly against every
+    // language taking part, so a Spanish word that is also English doesn't
+    // count for English. Of several, the one with the most evidence.
+    allowed |= Bit(selected);
+    Language candidates[kLanguageCount];
+    int candidateCount = 0;
+    for (int i = 0; i < kLanguageCount; ++i)
+    {
+        if ((allowed & (1u << i)) != 0 && _lists[i] != nullptr && i != static_cast<int>(selected))
+            candidates[candidateCount++] = static_cast<Language>(i);
+    }
+    if (candidateCount == 0 || _lists[static_cast<int>(selected)] == nullptr)
+        return selected;
+
+    std::vector<CountedWord> words = CountedWords(textBeforeCaret, typed, lastWordTyped);
+    auto takesPart = [&](int i) { return (allowed & (1u << i)) != 0 && _lists[i] != nullptr; };
+    Language detected = selected;
+    float best = settings.selectedBias;
+    for (int c = 0; c < candidateCount; ++c)
+    {
+        Language language = candidates[c];
+        float evidence = 0.0f;
+        int clear = 0;
+        for (const CountedWord &counted : words)
+        {
+            evidence += counted.weight * PairEvidence(language, selected, counted.word);
+            bool clearly = true;
+            for (int other = 0; other < kLanguageCount && clearly; ++other)
+            {
+                if (other != static_cast<int>(language) && takesPart(other))
+                    clearly = PairEvidence(language, static_cast<Language>(other), counted.word) >= settings.clearWordEvidence;
+            }
+            if (clearly)
+                ++clear;
+        }
+        if (evidence > best && clear >= settings.wordsToSwitch)
+        {
+            best = evidence;
+            detected = language;
+        }
+    }
+    return detected;
 }

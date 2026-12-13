@@ -9,6 +9,7 @@
 // LanguageState/AppExclusions for every TIP instance to read.
 #include "../common/app_exclusions.h"
 #include "../common/language_state.h"
+#include "tray_languages.h"
 #include "../common/product.h"
 #include "../common/highlight_colors.h"
 #include "../common/learned_words_file.h"
@@ -258,9 +259,7 @@ namespace
 
     const wchar_t *LanguageName(LanguageState::Language language)
     {
-        if (language == LanguageState::Language::German)
-            return Pick(L"German", L"Deutsch");
-        return Pick(L"English", L"Englisch");
+        return TrayLanguages::Name(language);
     }
 
     // Menu label with the shortcut right-aligned (the "\t" convention), or
@@ -311,9 +310,25 @@ namespace
 
     LanguageState::Language SetLanguage(LanguageState::Language language)
     {
+        // Choosing a language means writing in it.
+        unsigned written = LanguageState::LanguagesSetting();
+        if ((written & LanguageState::Bit(language)) == 0)
+            LanguageState::WriteLanguages(written | LanguageState::Bit(language));
         LanguageState::Write(language);
         UpdateTrayIcon();
         return language;
+    }
+
+    // Ticks or unticks a language the user writes in. The last one stays;
+    // when the selected one goes, the first one left is selected.
+    void ToggleWritten(LanguageState::Language language)
+    {
+        unsigned written = LanguageState::LanguagesSetting() ^ LanguageState::Bit(language);
+        if (written == 0)
+            return;
+        LanguageState::WriteLanguages(written);
+        if ((written & LanguageState::Bit(LanguageState::Read())) == 0)
+            SetLanguage(TrayLanguages::Written().front());
     }
 
     // Menus treat "&" as an accelerator marker.
@@ -545,19 +560,16 @@ namespace
         AppendMenuW(menu, MF_STRING | (LanguageState::IsEnabledSetting() ? MF_CHECKED : 0),
             kMenuIdEnabled, enabledLabel.c_str());
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        // The language shortcut toggles between the two, so both show it.
-        // The language of this Windows first.
+        // The languages the user writes in, the one of this Windows first;
+        // the language shortcut goes round them, so each shows it.
         LanguageState::Language current = LanguageState::Read();
-        auto appendLanguage = [&](LanguageState::Language language, UINT id)
+        for (LanguageState::Language language : TrayLanguages::Written())
         {
+            UINT id = language == LanguageState::Language::German ? kMenuIdGerman
+                : language == LanguageState::Language::Spanish ? kMenuIdSpanish : kMenuIdEnglish;
             std::wstring label = WithShortcut(LanguageName(language), Shortcuts::Action::SwitchLanguage, g_switchLanguageHotkeyRegistered);
             AppendMenuW(menu, MF_STRING | (current == language ? MF_CHECKED : 0), id, label.c_str());
-        };
-        if (german)
-            appendLanguage(LanguageState::Language::German, kMenuIdGerman);
-        appendLanguage(LanguageState::Language::English, kMenuIdEnglish);
-        if (!german)
-            appendLanguage(LanguageState::Language::German, kMenuIdGerman);
+        }
         AppendMenuW(menu, MF_STRING | (LanguageState::IsAutoDetectSetting() ? MF_CHECKED : 0), kMenuIdAutoDetect,
             Pick(L"Detect the language", L"Sprache automatisch erkennen"));
         // One click for the app the user was just in.
@@ -672,8 +684,7 @@ namespace
             }
             else if (wParam == kHotkeyIdSwitchLanguage)
             {
-                LanguageState::Language next = LanguageState::Read() == LanguageState::Language::German
-                    ? LanguageState::Language::English : LanguageState::Language::German;
+                LanguageState::Language next = TrayLanguages::Next(LanguageState::Read());
                 std::wstring text = LanguageName(SetLanguage(next));
                 if (!LanguageState::IsEnabledSetting())
                     text += Pick(L" (autocorrect is off)", L" (Autokorrektur ist aus)");
@@ -690,6 +701,14 @@ namespace
                 break;
             case kMenuIdGerman:
                 SetLanguage(LanguageState::Language::German);
+                break;
+            case kMenuIdSpanish:
+                SetLanguage(LanguageState::Language::Spanish);
+                break;
+            case kMenuIdWrittenBase + static_cast<UINT>(LanguageState::Language::English):
+            case kMenuIdWrittenBase + static_cast<UINT>(LanguageState::Language::German):
+            case kMenuIdWrittenBase + static_cast<UINT>(LanguageState::Language::Spanish):
+                ToggleWritten(static_cast<LanguageState::Language>(LOWORD(wParam) - kMenuIdWrittenBase));
                 break;
             case kMenuIdAutoStart:
                 LanguageState::SetAutoStartEnabled(!LanguageState::IsAutoStartEnabled());
@@ -930,6 +949,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     // was last published before the tray exited).
     LanguageState::PublishBarKeys();
     NoteInstallTime();
+    LanguageState::WriteLanguages(LanguageState::LanguagesSetting());
     LanguageState::Write(LanguageState::Read());
     LanguageState::WriteEnabled(LanguageState::IsEnabledSetting());
     LanguageState::WriteShowPopup(LanguageState::IsShowPopupSetting());

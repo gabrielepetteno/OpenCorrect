@@ -18,13 +18,28 @@ namespace LanguageState
     {
         English = 0,
         German = 1,
+        Spanish = 2,
     };
+    constexpr int kLanguageCount = 3;
+    constexpr unsigned Bit(Language language) { return 1u << static_cast<int>(language); }
+    // What a user from before the choice existed writes in.
+    constexpr unsigned kEnglishAndGerman = (1u << 0) | (1u << 1);
 
     // The currently selected language. Cheap: a shared-memory read when
     // the tray app is running (the common case), a registry read as a
     // fallback if it isn't (e.g. not started yet). Defaults to English if
     // neither is available (first run, nothing configured yet).
     Language Read();
+
+    // The languages the user writes in (Bit per language, ticked in the
+    // settings): only these are detected and cycled through. Shared memory,
+    // registry fallback; English and German under a tray built before the
+    // field. The selected language is always among them.
+    unsigned ReadLanguages();
+    // Tray-app-only: the saved choice, by default English and German, and
+    // Spanish too on a Spanish Windows.
+    unsigned LanguagesSetting();
+    void WriteLanguages(unsigned languages);
 
     // Tray-app-only: persists (registry, for next launch) and publishes
     // (shared memory, for every already-running TIP instance to pick up

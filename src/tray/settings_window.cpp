@@ -6,6 +6,7 @@
 #include "../common/diagnostics.h"
 #include "../common/highlight_colors.h"
 #include "../common/language_state.h"
+#include "tray_languages.h"
 #include "../common/learned_words_file.h"
 #include "../common/product.h"
 #include "../prediction/text_shortcuts.h"
@@ -74,6 +75,7 @@ namespace
         kIdShortcutRestore,
         kIdSwatchBase = 200,
         kIdKeyFieldBase = 300,
+        kIdWrittenBase = 400,
     };
 
     // Sizes in pixels at 96 DPI.
@@ -114,6 +116,11 @@ namespace
     // The controls with a state to keep current.
     HWND g_enabled, g_enabledSub, g_autoStart, g_showPopup, g_guide;
     HWND g_autoDetect, g_language, g_languageSub, g_languageNote;
+    // "I write in": a check box per language, in TrayLanguages::InOrder.
+    HWND g_writtenLabel, g_written[LanguageState::kLanguageCount];
+    std::array<LanguageState::Language, LanguageState::kLanguageCount> g_writtenOrder;
+    // The drop-down's languages, in its order: the ones written.
+    std::vector<LanguageState::Language> g_languageChoices;
     HWND g_colorLabel, g_colorName, g_strong, g_swatches[HighlightColors::kCount];
     HWND g_appsNote, g_apps, g_appsSortLabel, g_appsSort;
     HWND g_wordsNote, g_words, g_wordsEmpty, g_forget, g_forgetAll, g_wordsSortLabel, g_wordsSort;
@@ -128,7 +135,7 @@ namespace
     {
         std::wstring typed;
         std::wstring expansion;
-        int kind; // 0 own, 1 shipped German, 2 shipped English
+        int kind; // 0 own, 1 shipped German, 2 shipped English, 3 shipped Spanish
     };
     std::vector<ListedShortcut> g_listedShortcuts;
     std::vector<size_t> g_checkedShortcuts; // indices into g_listedShortcuts
@@ -376,7 +383,6 @@ namespace
         g_nav = Add(-1, L"LISTBOX", L"", LBS_OWNERDRAWFIXED | LBS_NOTIFY | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT |
             WS_TABSTOP | WS_VISIBLE, kIdNav);
 
-        bool german = TrayText::German();
         // General (the shortcut in its subtitle: UpdateStates)
         g_rowEnabled = MakeRow(kGeneral, kIdEnabled, Pick(L"Enabled", L"Aktiviert"), L"");
         g_rowAutoStart = MakeRow(kGeneral, kIdAutoStart, Pick(L"Start with Windows", L"Mit Windows starten"),
@@ -386,18 +392,20 @@ namespace
                 L"Die drei W\x00F6rter \x00FC" L"ber dem Cursor. Ohne Leiste korrigiert die Leertaste trotzdem."));
         g_guide = Button(kGeneral, kIdGuide, Pick(L"Open the quick guide", L"Kurzanleitung \x00F6" L"ffnen"));
 
-        // Language
+        // Language: the languages written, then detection and the one to start with.
+        g_writtenLabel = Label(kLanguage, Pick(L"I write in", L"Ich schreibe auf"));
+        g_writtenOrder = TrayLanguages::InOrder();
+        for (int i = 0; i < LanguageState::kLanguageCount; ++i)
+        {
+            g_written[i] = Add(kLanguage, L"BUTTON", TrayLanguages::Name(g_writtenOrder[i]), BS_CHECKBOX | WS_TABSTOP,
+                kIdWrittenBase + i);
+        }
         g_rowAutoDetect = MakeRow(kLanguage, kIdAutoDetect, Pick(L"Detect the language", L"Sprache automatisch erkennen"),
-            Pick(L"From the last words you typed: English or German.",
-                L"An den zuletzt getippten W\x00F6rtern: Deutsch oder Englisch."));
+            Pick(L"From the last words you typed, among the ticked languages.",
+                L"An den zuletzt getippten W\x00F6rtern, unter den angekreuzten Sprachen."));
         g_rowLanguage.title = Label(kLanguage, Pick(L"Language", L"Sprache"));
         g_rowLanguage.sub = Label(kLanguage, L"", true);
         g_rowLanguage.control = Add(kLanguage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, kIdLanguage);
-        // German first on a German Windows.
-        SendMessageW(g_rowLanguage.control, CB_ADDSTRING, 0,
-            reinterpret_cast<LPARAM>(german ? L"Deutsch" : L"English"));
-        SendMessageW(g_rowLanguage.control, CB_ADDSTRING, 0,
-            reinterpret_cast<LPARAM>(german ? L"Englisch" : L"German"));
         g_languageNote = Label(kLanguage, L"", true);
 
         // Appearance
@@ -549,11 +557,15 @@ namespace
         PlaceRow(g_rowShowPopup, top + 2 * kRowHeight);
         Place(g_guide, kContentLeft, top + 3 * kRowHeight + 20, 200, 32);
 
-        PlaceRow(g_rowAutoDetect, top);
+        Place(g_writtenLabel, kContentLeft, top + 8, kContentWidth, 20);
+        for (int i = 0; i < LanguageState::kLanguageCount; ++i)
+            Place(g_written[i], kContentLeft + 2, top + 36 + i * 28, 240, 24);
+        const int languageTop = top + 36 + LanguageState::kLanguageCount * 28 + 12;
+        PlaceRow(g_rowAutoDetect, languageTop);
         // A drop-down list's height includes the open list: placed by hand.
-        PlaceRow(g_rowLanguage, top + kRowHeight, 160, 28);
-        Place(g_rowLanguage.control, kContentLeft + kContentWidth - 160, top + kRowHeight + 17, 160, 200);
-        Place(g_languageNote, kContentLeft, top + 2 * kRowHeight + 12, kContentWidth, 20);
+        PlaceRow(g_rowLanguage, languageTop + kRowHeight, 160, 28);
+        Place(g_rowLanguage.control, kContentLeft + kContentWidth - 160, languageTop + kRowHeight + 17, 160, 200);
+        Place(g_languageNote, kContentLeft, languageTop + 2 * kRowHeight + 12, kContentWidth, 20);
 
         Place(g_colorLabel, kContentLeft, top + 8, kContentWidth, 20);
         for (int i = 0; i < HighlightColors::kCount; ++i)
@@ -764,6 +776,8 @@ namespace
     {
         static const std::vector<TextShortcut> german = LoadShortcutList(DictionaryFolder() + L"de_DE_shortcuts.txt");
         static const std::vector<TextShortcut> english = LoadShortcutList(DictionaryFolder() + L"en_US_shortcuts.txt");
+        static const std::vector<TextShortcut> spanish = LoadShortcutList(DictionaryFolder() + L"es_ES_shortcuts.txt");
+        unsigned written = LanguageState::LanguagesSetting();
         UserShortcuts user = ReadUserShortcuts();
         g_listedShortcuts.clear();
         g_checkedShortcuts.clear();
@@ -773,9 +787,15 @@ namespace
         };
         for (const TextShortcut &own : user.own)
             g_listedShortcuts.push_back({ own.typed, own.expansion, 0 });
-        for (int kind = 1; kind <= 2; ++kind)
+        // The shipped ones of the languages the user writes in.
+        const std::pair<LanguageState::Language, const std::vector<TextShortcut> *> shippedLists[] = {
+            { LanguageState::Language::German, &german }, { LanguageState::Language::English, &english },
+            { LanguageState::Language::Spanish, &spanish } };
+        for (int kind = 1; kind <= 3; ++kind)
         {
-            for (const TextShortcut &shipped : kind == 1 ? german : english)
+            if ((written & LanguageState::Bit(shippedLists[kind - 1].first)) == 0)
+                continue;
+            for (const TextShortcut &shipped : *shippedLists[kind - 1].second)
             {
                 if (!user.IsRemoved(shipped.typed) && !isOwn(shipped.typed))
                     g_listedShortcuts.push_back({ shipped.typed, shipped.expansion, kind });
@@ -794,7 +814,8 @@ namespace
             int index = ListView_InsertItem(g_shortcutList, &item);
             ListView_SetItemText(g_shortcutList, index, 1, const_cast<wchar_t *>(shortcut.expansion.c_str()));
             const wchar_t *kind = shortcut.kind == 0 ? Pick(L"your own", L"eigenes")
-                : shortcut.kind == 1 ? Pick(L"shipped, German", L"mitgeliefert, DE") : Pick(L"shipped, English", L"mitgeliefert, EN");
+                : shortcut.kind == 1 ? Pick(L"shipped, German", L"mitgeliefert, DE")
+                : shortcut.kind == 2 ? Pick(L"shipped, English", L"mitgeliefert, EN") : Pick(L"shipped, Spanish", L"mitgeliefert, ES");
             ListView_SetItemText(g_shortcutList, index, 2, const_cast<wchar_t *>(kind));
         }
         SendMessageW(g_shortcutList, WM_SETREDRAW, TRUE, 0);
@@ -895,9 +916,21 @@ namespace
 
         bool detect = LanguageState::IsAutoDetectSetting();
         SetToggle(g_rowAutoDetect.control, detect);
-        bool germanSelected = LanguageState::Read() == LanguageState::Language::German;
-        bool germanFirst = TrayText::German();
-        SendMessageW(g_rowLanguage.control, CB_SETCURSEL, germanSelected == germanFirst ? 0 : 1, 0);
+        unsigned written = LanguageState::LanguagesSetting();
+        for (int i = 0; i < LanguageState::kLanguageCount; ++i)
+        {
+            SendMessageW(g_written[i], BM_SETCHECK,
+                (written & LanguageState::Bit(g_writtenOrder[i])) != 0 ? BST_CHECKED : BST_UNCHECKED, 0);
+        }
+        LanguageState::Language selected = LanguageState::Read();
+        g_languageChoices = TrayLanguages::Written();
+        SendMessageW(g_rowLanguage.control, CB_RESETCONTENT, 0, 0);
+        for (size_t i = 0; i < g_languageChoices.size(); ++i)
+        {
+            SendMessageW(g_rowLanguage.control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(TrayLanguages::Name(g_languageChoices[i])));
+            if (g_languageChoices[i] == selected)
+                SendMessageW(g_rowLanguage.control, CB_SETCURSEL, i, 0);
+        }
         SetWindowTextW(g_rowLanguage.sub, detect
             ? Pick(L"Where it starts, until three words you type say otherwise.",
                 L"Damit f\x00E4ngt es an, bis drei getippte W\x00F6rter etwas anderes zeigen.")
@@ -1362,10 +1395,20 @@ namespace
         case kIdLanguage:
             if (code == CBN_SELCHANGE)
             {
-                bool first = SendMessageW(g_rowLanguage.control, CB_GETCURSEL, 0, 0) == 0;
-                bool german = first == TrayText::German();
-                Send(german ? kMenuIdGerman : kMenuIdEnglish);
+                LRESULT index = SendMessageW(g_rowLanguage.control, CB_GETCURSEL, 0, 0);
+                if (index >= 0 && static_cast<size_t>(index) < g_languageChoices.size())
+                {
+                    LanguageState::Language language = g_languageChoices[index];
+                    Send(language == LanguageState::Language::German ? kMenuIdGerman
+                        : language == LanguageState::Language::Spanish ? kMenuIdSpanish : kMenuIdEnglish);
+                }
             }
+            break;
+        case kIdWrittenBase:
+        case kIdWrittenBase + 1:
+        case kIdWrittenBase + 2:
+            Send(kMenuIdWrittenBase + static_cast<UINT>(g_writtenOrder[id - kIdWrittenBase]));
+            FillShortcuts();
             break;
         case kIdStrong: Send(kMenuIdHighlightStrong); break;
         case kIdAppsSort:

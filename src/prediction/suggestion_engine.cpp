@@ -11,6 +11,19 @@
 
 namespace
 {
+    // The same letters but for accents: "nino" and "ni\u00f1o" (Casing::Base).
+    bool OnlyAccentsDiffer(const std::wstring &lowerA, const std::wstring &lowerB)
+    {
+        if (lowerA.size() != lowerB.size() || lowerA == lowerB)
+            return false;
+        for (size_t i = 0; i < lowerA.size(); ++i)
+        {
+            if (Casing::Base(lowerA[i]) != Casing::Base(lowerB[i]))
+                return false;
+        }
+        return true;
+    }
+
     // A word at or above this main-dictionary frequency is treated as
     // "confidently a plain word" - name capitalization is never offered
     // for it, even if it also happens to be a known name (e.g. "mark").
@@ -124,6 +137,7 @@ namespace
         L"z.b", L"d.h", L"u.a", L"o.a", L"z.t", L"u.u", L"usw", L"bzw", L"ca", L"vgl",
         L"evtl", L"ggf", L"inkl", L"bspw", L"bzgl", L"zzgl", L"etc", L"nr", L"dr", L"prof",
         L"str", L"e.g", L"i.e", L"vs", L"mr", L"mrs", L"st", L"approx",
+        L"sr", L"sra", L"srta", L"ud", L"uds", L"p\x00E1g", L"aprox", L"ee.uu",
     };
 
     bool IsQuoteOrBracket(wchar_t c)
@@ -144,8 +158,11 @@ namespace
     {
         size_t i = wordStart;
 
-        // Opening quotes/brackets right before the word: „hallo, (hello
-        while (i > 0 && IsQuoteOrBracket(text[i - 1]))
+        // Opening quotes/brackets right before the word: „hallo, (hello -
+        // and the Spanish opening question and exclamation marks (0x00BF,
+        // 0x00A1), which belong to the sentence they open: "¿qué" at its
+        // start gets a capital, "Hola, ¿qué tal?" doesn't.
+        while (i > 0 && (IsQuoteOrBracket(text[i - 1]) || text[i - 1] == 0x00BF || text[i - 1] == 0x00A1))
             --i;
 
         bool sawSpace = false;
@@ -294,6 +311,23 @@ bool SuggestionEngine::IsUnknownWord(const std::wstring &word) const
         !(_otherLanguage != nullptr && _otherLanguage->FrequencyOf(lower) >= _otherLanguageMinFrequency);
 }
 
+int SuggestionEngine::AccentTwinFrequency(const std::wstring &lowerWord) const
+{
+    const Dictionary &dictionary = _predictor.GetDictionary();
+    if (lowerWord.empty())
+        return 0;
+    int best = 0;
+    // The buckets go by the first letter without its accent, so the twins
+    // share one.
+    for (uint32_t index : dictionary.WordsBucket(lowerWord[0], lowerWord.size()))
+    {
+        std::wstring_view other = dictionary.WordAt(index);
+        if (OnlyAccentsDiffer(lowerWord, std::wstring(other)))
+            best = (std::max)(best, dictionary.FrequencyAt(index));
+    }
+    return best;
+}
+
 bool SuggestionEngine::IsSwapOfFarCommonerWord(const std::wstring &lowerWord) const
 {
     // Swapped letters are the likeliest slip there is, so "heir" in German
@@ -421,7 +455,9 @@ bool SuggestionEngine::Load(const std::wstring &directory, const std::wstring &l
     // German text borrows English words, and English ones with German
     // endings ("switchen"): the English counts tell those from typos
     // (IsOtherLanguageWord). Shared with the English engine's own copy.
-    if (language == L"de_DE")
+    // Spanish text borrows English words too ("online", "email"), without
+    // German's endings.
+    if (language == L"de_DE" || language == L"es_ES")
         _otherCounts = WordCounts::Shared(directory + L"en_US_counts.bin");
     return ok;
 }
@@ -516,6 +552,10 @@ bool SuggestionEngine::IsOtherLanguageWord(const std::wstring &lowerWord, const 
     std::wstring lowerCorrection = ToLower(correction.text);
     if (lowerCorrection.size() > lowerWord.size() && lowerCorrection.starts_with(lowerWord))
         return false;
+    // Only the accents missing: English text writes Spanish words and names
+    // without them ("El Nino", "Jose"), so its counts can't tell.
+    if (OnlyAccentsDiffer(lowerWord, lowerCorrection))
+        return false;
     float ownCount = _otherCounts->CountOf(lowerWord);
     // The start of a word here, too ("Famil", "Comput", "mitt", "kritis" -
     // English Wikipedia has every fragment and name a few times): only by
@@ -526,7 +566,8 @@ bool SuggestionEngine::IsOtherLanguageWord(const std::wstring &lowerWord, const 
         return false;
     // Nor when the correction is shorter: a letter too many is a typo, not
     // an ending ("less-en" is "lesen", "pack-ken" is "packen").
-    bool stemsCount = completion == 0 && lowerCorrection.size() >= lowerWord.size();
+    // The stems take German endings: only German text does that.
+    bool stemsCount = _buildsCompounds && completion == 0 && lowerCorrection.size() >= lowerWord.size();
     float evidence = stemsCount ? (std::max)(ownCount, OtherLanguageEvidence(lowerWord) / kOtherStemFactor) : ownCount;
     if (evidence <= 0.0f)
         return false;
@@ -1011,11 +1052,14 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
     // A word of the other language ("nice" while German is detected) - the
     // same: left as typed, when it's common enough there to be meant.
     // ... unless it's rather the start of a far commoner word of this
-    // language: "wi" is "wir", "kei" is "keine", not English.
+    // language: "wi" is "wir", "kei" is "keine", not English. Nor when it's
+    // a commoner word here missing its accents: English writes "nino" for
+    // "ni\u00f1o".
     if (!isAbbreviation && _otherLanguage != nullptr && !dictionary.Contains(lowerWord) &&
         _otherLanguage->FrequencyOf(lowerWord) >= _otherLanguageMinFrequency &&
         !IsSwapOfFarCommonerWord(lowerWord) &&
-        !IsStartOfFarCommonerWord(lowerWord, _otherLanguage->FrequencyOf(lowerWord)))
+        !IsStartOfFarCommonerWord(lowerWord, _otherLanguage->FrequencyOf(lowerWord)) &&
+        AccentTwinFrequency(lowerWord) < _otherLanguage->FrequencyOf(lowerWord))
     {
         isAbbreviation = true;
     }

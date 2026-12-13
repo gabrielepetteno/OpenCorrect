@@ -101,8 +101,9 @@ private:
     std::wstring _casingPool; // canonical casings that aren't just lowercase
     std::vector<Word> _words; // sorted by lowercase word
     int64_t _totalFrequency = 0;
-    // Keyed by (towlower(firstChar) << 8) | length, and by the first two
-    // letters and the length (dictionary.cpp, BucketKey).
+    // Keyed by the first letter (lowercase, without an accent) and the
+    // length, and by the first two letters and the length (dictionary.cpp,
+    // BucketKey).
     std::unordered_map<size_t, std::vector<uint32_t>> _buckets;
     std::unordered_map<size_t, std::vector<uint32_t>> _pairBuckets;
     // Only for words listed in more than one casing: every listed casing.

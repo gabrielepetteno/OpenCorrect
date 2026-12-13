@@ -302,6 +302,9 @@ private:
     // Whether a word of the other language is rather two swapped letters of
     // a far commoner word of this one.
     bool IsSwapOfFarCommonerWord(const std::wstring &lowerWord) const;
+    // The highest frequency of a word in this list with the same letters
+    // but for accents ("ni\u00f1o" for "nino"), 0 for none.
+    int AccentTwinFrequency(const std::wstring &lowerWord) const;
     static constexpr int kSwapFrequencyRatio = 30;
     static constexpr size_t kMinCountedLength = 4;
     static constexpr float kCountRatioForSlip = 0.1f;

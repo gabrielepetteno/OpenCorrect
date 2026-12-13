@@ -9,7 +9,7 @@ TapCorrect fixes typos as you type, the way a phone keyboard does: type
 `teh` and press Space, and it becomes `the`; press Backspace right after,
 and you get your word back. A small bar above the cursor shows the word as
 typed, the correction or completion, and a second suggestion. It works in
-English and German, in browsers, Word, Notepad, chat apps and web editors.
+English, German and Spanish, in browsers, Word, Notepad, chat apps and web editors.
 
 **[Download](https://tapcorrect.com/download)** · [Website](https://tapcorrect.com) · **[☕ Buy me a coffee](https://tapcorrect.com/en/#coffee)**
 
@@ -24,8 +24,9 @@ English and German, in browsers, Word, Notepad, chat apps and web editors.
 - **Writes out shortcuts (optional, off by default):** `brgds` becomes
   `Best regards`, `mfg` `Mit freundlichen Grüßen`; add your own in the
   settings window. Backspace right after brings the shortcut back.
-- **Detects the language:** the tray sets English or German; three clearly
-  typed words of the other language switch it for that text.
+- **Detects the language:** tick the languages you write in (English,
+  German, Spanish; Spanish is on by default on a Spanish Windows); the tray
+  sets one, and three clearly typed words of another switch it for that text.
 - **Stays out of the way:** never in password, URL, e-mail or number
   fields; an app can be excluded with one click in the tray menu; Ctrl+Shift+Q turns it
   off, Ctrl+Shift+W switches the language.
@@ -137,8 +138,8 @@ TapCorrect korrigiert Tippfehler in jeder Windows-App so, wie es eine
 Handy-Tastatur tut: `haus` und Leertaste wird `Haus`, `nciht` wird `nicht`,
 Backspace direkt danach holt dein Wort zurück. Eine kleine Leiste über dem
 Cursor zeigt das getippte Wort, die Korrektur und einen zweiten Vorschlag.
-Deutsch und Englisch, mit Großschreibung von Nomen und automatischer
-Spracherkennung. Auf Wunsch schreibt es auch Kürzel aus: `mfg` wird
+Deutsch und Englisch, auf Wunsch auch Spanisch, mit Großschreibung von
+Nomen und automatischer Spracherkennung. Auf Wunsch schreibt es auch Kürzel aus: `mfg` wird
 `Mit freundlichen Grüßen`, eigene Kürzel trägst du in den Einstellungen ein.
 
 ![TapCorrect korrigiert beim Tippen](docs/demo-de.gif)

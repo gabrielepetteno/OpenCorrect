@@ -5,6 +5,7 @@
 #include <deque>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // The words the user typed lately, by keys - not pasted, not already in the
 // field: what the language is decided by, never a paste. Lowercase, plain apostrophes;
@@ -27,17 +28,19 @@ private:
     std::deque<std::wstring> _words;
 };
 
-// Which of the two languages the text before the caret is being written in,
-// so a bilingual user doesn't have to switch with Ctrl+Shift+W for every
+// Which language the text before the caret is being written in, so a
+// multilingual user doesn't have to switch with Ctrl+Shift+W for every
 // English sentence in a German text (or the other way round) - the iPhone
-// keyboard does the same with two languages enabled.
+// keyboard does the same with several languages enabled.
 //
 // Each word right before the caret counts as evidence for the language
 // whose word list has it more often, relative to the list's size: "the",
-// "you", "think" for English, "ich", "nicht", "und" for German; words both
-// have about equally ("war", "will", "also", names) barely count. The
-// language picked in the tray is the starting point: without clear
-// evidence - the start of a text, a single short word - it stays.
+// "you", "think" for English, "ich", "nicht", "und" for German, "que",
+// "pero", "est\u00e1" for Spanish; words several lists have about equally
+// ("war", "will", "also", names) barely count. The language picked in the
+// tray is the starting point: without clear evidence - the start of a
+// text, a single short word - it stays. Only the languages the user writes
+// in (ticked in the settings) take part.
 class LanguageDetector
 {
 public:
@@ -45,7 +48,11 @@ public:
     {
         English = 0,
         German = 1,
+        Spanish = 2,
     };
+    static constexpr int kLanguageCount = 3;
+    static constexpr unsigned Bit(Language language) { return 1u << static_cast<int>(language); }
+    static constexpr unsigned kAllLanguages = (1u << kLanguageCount) - 1;
 
     // Measured with prediction_tests.exe --detect on held-out Tatoeba
     // sentences: the results hardly depend on them, as long
@@ -72,12 +79,18 @@ public:
         // clearly belong to the other one: one or two words
         // shouldn't switch it.
         int wordsToSwitch = 3;
-        // A word says "clearly" from this much evidence on.
+        // A word says "clearly" from this much evidence on, against every
+        // other language taking part.
         float clearWordEvidence = 1.0f;
     };
 
-    // Both lists must outlive the detector.
+    // Both lists must outlive the detector. Spanish has none until
+    // SetDictionary gives it one.
     LanguageDetector(const Dictionary &english, const Dictionary &german);
+
+    // A language's list (outliving the detector), or nullptr: then it
+    // never takes part.
+    void SetDictionary(Language language, const Dictionary *dictionary);
 
     // typed: if given, only the text that matches what was typed, in the
     // same order, counts (from the caret backwards, until two words in a
@@ -85,11 +98,13 @@ public:
     // text that was pasted or already there says nothing, and with nothing
     // typed yet the tray's language stands.
     // Without it (the measurements, --detect), every word counts.
+    // allowed: the languages that may be detected (Bit), the selected one
+    // always among them.
     Language Detect(std::wstring_view textBeforeCaret, Language selected, const TypedWords *typed = nullptr,
-        bool lastWordTyped = true) const;
+        bool lastWordTyped = true, unsigned allowed = Bit(Language::English) | Bit(Language::German)) const;
 
-    // The summed evidence, without the tray bias: above 0 German, below 0
-    // English.
+    // German against English: the summed evidence, without the tray bias:
+    // above 0 German, below 0 English.
     // clearEnglish / clearGerman: how many of the counted words clearly
     // belong to each language (settings.clearWordEvidence).
     float Evidence(std::wstring_view textBeforeCaret, const TypedWords *typed = nullptr, bool lastWordTyped = true,
@@ -99,9 +114,19 @@ public:
     // German, below 0 English, 0 if neither list has it.
     float WordEvidence(std::wstring_view lowerWord) const;
 
+    // The same for any two languages: above 0 for a, below 0 for b.
+    float PairEvidence(Language a, Language b, std::wstring_view lowerWord) const;
+
     Settings settings;
 
 private:
-    const Dictionary &_english;
-    const Dictionary &_german;
+    struct CountedWord
+    {
+        std::wstring word; // lowercase
+        float weight;
+    };
+    // The words that count, nearest the caret first, with their weight.
+    std::vector<CountedWord> CountedWords(std::wstring_view text, const TypedWords *typed, bool lastWordTyped) const;
+
+    const Dictionary *_lists[kLanguageCount] = {};
 };

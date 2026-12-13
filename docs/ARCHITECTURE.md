@@ -110,17 +110,23 @@ start completes only to a common word; of two about equally common
 completions the shorter one comes first.
 
 **Language** (`language_detector.cpp`): the tray's language is the starting
-point; three clearly typed words of the other language switch it. Only
-typed words count, never pasted text.
+point; three clearly typed words of another language switch it, among the
+languages the user ticked (registry `Languages`, published in shared
+memory). A word is clear for a language only against every other one
+taking part. Only typed words count, never pasted text.
 
 **Learned words** (`learned_words.cpp`): one line per keep in a plain text
 file; a `-word` line takes one back.
 
 ## Word lists
 
-`de_DE.txt` (100,000 words) and `en_US.txt` (60,000) hold word, frequency
-and casing, built by `tools/dictionaries/build_*.pl` from FrequencyWords
-(subtitles), Tatoeba (casing) and, for German, german-nouns. Likely
+`de_DE.txt` (100,000 words), `en_US.txt` (60,000) and `es_ES.txt` (100,000)
+hold word, frequency and casing, built by `tools/dictionaries/build_*.pl`
+from FrequencyWords (subtitles), Tatoeba (casing) and, for German,
+german-nouns; for Spanish, Tatoeba and Spanish Wikipedia also decide the
+accents (a plain form Tatoeba hardly uses next to its accented twin, or an
+accent on the wrong vowel, is left out). In autocorrect an accent typed or
+left out is the cheapest change (`kAccentCost`). Likely
 misspellings are filtered out by comparing against their correction. Each
 process keeps one compact sorted index per language (about 5 to 10 MB).
 Sources and licences: `THIRD_PARTY_NOTICES.md`.

@@ -321,14 +321,41 @@ void TextService::EnsureDictionariesLoaded()
     LoadLearnedWords();
 }
 
+void TextService::EnsureSpanishLoaded()
+{
+    if (_spanishLoaded)
+        return;
+    _spanishLoaded = true;
+    Brake::ExcuseCurrent();
+    std::wstring dictionaryDir = GetModuleDirectory() + L"dictionaries\\";
+    if (!_spanish.Load(dictionaryDir, L"es_ES"))
+        Logging::Debug(L"Failed to load some es_ES word lists from " + dictionaryDir);
+    // Spanish text borrows English words too ("email", "online").
+    _spanish.SetOtherLanguage(&_english.GetPredictor().GetDictionary());
+    _spanish.SetLearnedWords(_learnedWords);
+    _spanish.SetShortcuts(_shortcutsOn, _userShortcuts);
+    if (_keyboardLayout != nullptr)
+        _spanish.SetKeyboardLayout(ReadKeyboardLayout(_keyboardLayout));
+    _detector.SetDictionary(LanguageDetector::Language::Spanish, &_spanish.GetPredictor().GetDictionary());
+}
+
+SuggestionEngine &TextService::EngineFor(LanguageDetector::Language language)
+{
+    switch (language)
+    {
+    case LanguageDetector::Language::German: return _german;
+    case LanguageDetector::Language::Spanish: return _spanishLoaded ? _spanish : _english;
+    default: return _english;
+    }
+}
+
 void TextService::LoadLearnedWords()
 {
     // Version first, then read: a change in between is then read again
     // rather than missed.
     _learnedWordsVersion = LanguageState::LearnedWordsVersion();
     _learnedWords.Parse(LearnedWordsFile::Read());
-    _english.SetLearnedWords(_learnedWords);
-    _german.SetLearnedWords(_learnedWords);
+    ForEachEngine([&](SuggestionEngine &engine) { engine.SetLearnedWords(_learnedWords); });
     // The shortcuts file sits in the same folder, so the same version
     // covers it. Not in an app with more rights than the user's (run as
     // administrator, system integrity): any program running as the user can
@@ -339,8 +366,7 @@ void TextService::LoadLearnedWords()
     else
         _userShortcuts = UserShortcuts();
     _shortcutsOn = LanguageState::IsShortcutsOn();
-    _english.SetShortcuts(_shortcutsOn, _userShortcuts);
-    _german.SetShortcuts(_shortcutsOn, _userShortcuts);
+    ForEachEngine([&](SuggestionEngine &engine) { engine.SetShortcuts(_shortcutsOn, _userShortcuts); });
 }
 
 void TextService::ReloadLearnedWordsIfChanged()
@@ -356,8 +382,7 @@ void TextService::ReloadLearnedWordsIfChanged()
     if (shortcutsOn != _shortcutsOn)
     {
         _shortcutsOn = shortcutsOn;
-        _english.SetShortcuts(_shortcutsOn, _userShortcuts);
-        _german.SetShortcuts(_shortcutsOn, _userShortcuts);
+        ForEachEngine([&](SuggestionEngine &engine) { engine.SetShortcuts(_shortcutsOn, _userShortcuts); });
     }
 }
 
@@ -375,8 +400,7 @@ void TextService::Learn(const std::wstring &word, bool fromUse)
         _learnedWords.Add(word);
         lines += LearnedWords::Line(word);
     }
-    _english.SetLearnedWords(_learnedWords);
-    _german.SetLearnedWords(_learnedWords);
+    ForEachEngine([&](SuggestionEngine &engine) { engine.SetLearnedWords(_learnedWords); });
     _justLearned = word;
     // The file on another thread: its lock may wait (BackgroundWriter). The
     // word is learned here at once either way.
@@ -392,8 +416,7 @@ void TextService::Learn(const std::wstring &word, bool fromUse)
 void TextService::Unlearn(const std::wstring &word)
 {
     _learnedWords.TakeBack(word);
-    _english.SetLearnedWords(_learnedWords);
-    _german.SetLearnedWords(_learnedWords);
+    ForEachEngine([&](SuggestionEngine &engine) { engine.SetLearnedWords(_learnedWords); });
     BackgroundWriter::Queue([word]()
     {
         if (!LearnedWordsFile::TakeBack(word))
@@ -419,7 +442,9 @@ void TextService::Note(const wchar_t *event, std::wstring_view how, std::initial
     if (!detail.empty())
         fields.push_back(detail);
     // However many words there are, all of them are recorded.
-    Diagnostics::Record(_typingGerman ? L"de" : L"en", event, std::span<const std::wstring_view>(fields));
+    const wchar_t *language = _typingLanguage == LanguageDetector::Language::German ? L"de"
+        : _typingLanguage == LanguageDetector::Language::Spanish ? L"es" : L"en";
+    Diagnostics::Record(language, event, std::span<const std::wstring_view>(fields));
 }
 
 namespace
@@ -1285,10 +1310,11 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
             if (!echo)
                 _ownEditStates.clear();
         }
-        if (at.german != _typingGerman)
+        if (at.language != _typingLanguage)
         {
-            _typingGerman = at.german;
-            Logging::Debug(at.german ? L"language: German" : L"language: English");
+            _typingLanguage = at.language;
+            Logging::Debug(at.language == LanguageDetector::Language::German ? L"language: German"
+                : at.language == LanguageDetector::Language::Spanish ? L"language: Spanish" : L"language: English");
             // Which word tipped it, and whether detection or the tray's
             // choice did.
             if (!at.suggestions.word.empty())
@@ -1309,7 +1335,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         }
         FollowKeptWord(at.before, suggestions);
         FollowUndoneWord(at.before, suggestions);
-        NoticeFinishedWord(at.before, suggestions, at.german ? _german : _english);
+        NoticeFinishedWord(at.before, suggestions, EngineFor(at.language));
         // Nor does finishing a pasted or dismissed word count as typing it.
         if (dismissed || _pasting)
             _lastWordCounts = false;
@@ -1403,24 +1429,26 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     {
         _keyboardLayout = keyboardLayout;
         KeyboardLayout keys = ReadKeyboardLayout(keyboardLayout);
-        _english.SetKeyboardLayout(keys);
-        _german.SetKeyboardLayout(keys);
+        ForEachEngine([&](SuggestionEngine &engine) { engine.SetKeyboardLayout(keys); });
     }
 
     // The language: detected from the text before the caret, the tray's
     // choice as the starting point (language_detector.h).
-    LanguageDetector::Language tray = LanguageState::Read() == LanguageState::Language::German
-        ? LanguageDetector::Language::German : LanguageDetector::Language::English;
+    // The two enums count the languages the same way.
+    LanguageDetector::Language tray = static_cast<LanguageDetector::Language>(LanguageState::Read());
+    unsigned languages = LanguageState::ReadLanguages() | LanguageState::Bit(LanguageState::Read());
+    if ((languages & LanguageState::Bit(LanguageState::Language::Spanish)) != 0)
+        EnsureSpanishLoaded();
     // Only what was typed counts (_typedWords): right after Ctrl+V the
     // pasted text is all there is before the caret, and it would decide
     // the language ("und" became "understand" after pasted English). The word at the
     // caret counts unless it was pasted or dismissed.
     bool wordAtCaretTyped = !_pasting && (_dismissedWord.empty() || !out.before.ends_with(_dismissedWord));
     // With detection off in the tray, always the selected language.
-    out.german = LanguageState::IsAutoDetectOn()
-        ? _detector.Detect(out.before, tray, &_typedWords, wordAtCaretTyped) == LanguageDetector::Language::German
-        : tray == LanguageDetector::Language::German;
-    out.suggestions = (out.german ? _german : _english).Suggest(out.before, out.reachesDocumentStart);
+    out.language = LanguageState::IsAutoDetectOn()
+        ? _detector.Detect(out.before, tray, &_typedWords, wordAtCaretTyped, languages)
+        : tray;
+    out.suggestions = EngineFor(out.language).Suggest(out.before, out.reachesDocumentStart);
 
     if (out.suggestions.word.empty())
     {
@@ -1922,7 +1950,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
     // time: see Learn) when Space would have changed it, as undoing the
     // correction does, or when no list knows it. Not a word Backspace
     // restored - finishing that teaches it already.
-    const SuggestionEngine &engine = _typingGerman ? _german : _english;
+    const SuggestionEngine &engine = EngineFor(_typingLanguage);
     bool restored = _keptWord.active && _keptWord.word == original;
     bool learnNow = index == 0 && !restored && (learnIfKept || engine.IsUnknownWord(original));
     // For the diagnostics file: a click on the typed word keeps it against

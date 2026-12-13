@@ -1,0 +1,93 @@
+# Common abbreviations, left exactly as typed (with or without their period):
+# without this list autocorrect would "fix" them to the closest word. One per
+# line, lowercase, without the period. Hand-picked; left out on purpose:
+# anything that's also a likely typo of a real word.
+
+# Written Spanish
+sr
+sra
+srta
+dr
+dra
+ud
+uds
+vd
+vds
+etc
+pág
+págs
+tel
+núm
+aprox
+avda
+av
+cía
+dpto
+depto
+ej
+pej
+atte
+att
+pd
+ntra
+nro
+admón
+lic
+ing
+prof
+cap
+art
+
+# Months and weekdays
+ene
+feb
+abr
+jun
+jul
+ago
+sep
+sept
+oct
+nov
+dic
+lun
+mie
+jue
+vie
+sab
+dom
+
+# Chat
+xq
+pq
+tb
+tmb
+dnd
+xfa
+bss
+jaja
+jajaja
+
+# Units
+km
+kg
+cm
+mm
+min
+seg
+hrs
+
+# Top-level domains and the like, typed on their own
+com
+org
+url
+
+# EE.UU. typed without its periods
+eeuu
+
+# Tech words no word list has
+vpn
+ftp
+json
+dll
+php

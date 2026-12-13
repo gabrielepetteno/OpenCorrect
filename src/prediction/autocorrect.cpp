@@ -46,6 +46,40 @@ namespace
     // Measured: 0.75 fixes "untill" with every audit unchanged; 0.5 and
     // below also turned "xyzzy" into "xyz" and cost German typo fixes.
     constexpr float kDoubledLetterCost = 0.75f;
+    // A letter typed without its accent, or with another one ("tambien"
+    // for "tambi\u00e9n", "nino" for "ni\u00f1o"): Spanish typed on a keyboard
+    // without dead keys, or in a hurry, leaves most accents out. Cheaper
+    // than any slip: no other key was hit. Only where the list lacks the
+    // plain form - a word typed as it is listed ("esta" next to "est\u00e1") is
+    // never corrected. Umlauts aren't accents here (Casing::Base).
+    constexpr float kAccentCost = 0.2f;
+
+    // For LowerBound: which letter bits may be the same letter with or
+    // without an accent. The accented vowels share the "other" bit
+    // (letter_mask.h), n with tilde has its own.
+    constexpr uint32_t kVowelBits = (1u << (L'a' - L'a')) | (1u << (L'e' - L'a')) | (1u << (L'i' - L'a')) |
+        (1u << (L'o' - L'a')) | (1u << (L'u' - L'a')) | (1u << (L'y' - L'a'));
+    constexpr uint32_t AccentTwinsOf(int bit)
+    {
+        if (bit == kOtherLetterBit)
+            return kVowelBits | (1u << (L'c' - L'a'));
+        if (bit == kTildeNBit)
+            return 1u << (L'n' - L'a');
+        if (bit == L'n' - L'a')
+            return (1u << kTildeNBit) | (1u << kOtherLetterBit);
+        if (bit < 26 && (((kVowelBits | (1u << (L'c' - L'a'))) >> bit) & 1u) != 0)
+            return 1u << kOtherLetterBit;
+        return 0;
+    }
+    constexpr auto MakeAccentTwins()
+    {
+        struct Table { uint32_t bits[32]; } table{};
+        for (int bit = 0; bit < 32; ++bit)
+            table.bits[bit] = AccentTwinsOf(bit);
+        return table;
+    }
+    constexpr auto kAccentTwinTable = MakeAccentTwins();
+    constexpr const uint32_t *kAccentTwins = kAccentTwinTable.bits;
     // The first letter is typed with more care than the rest (and read
     // first), so the same slips cost more there: a word one first-letter
     // slip away doesn't beat a completion or a mid-word slip of the same
@@ -104,7 +138,8 @@ namespace
                 _doubled[i] = i > 0 && (typed[i] == typed[i - 1] || (typed[i] == L'e' && typed[i - 1] == L'i'));
                 for (int bit = 0; bit < 32; ++bit)
                 {
-                    wchar_t letter = bit < 26 ? static_cast<wchar_t>(L'a' + bit) : bit < 30 ? kExtraLetters[bit - 26] : L'\0';
+                    wchar_t letter = bit < 26 ? static_cast<wchar_t>(L'a' + bit)
+                        : bit < 26 + kExtraLetterCount ? kExtraLetters[bit - 26] : L'\0';
                     bool adjacent = letter != L'\0' && keyboard.AreAdjacent(typed[i], letter);
                     _substitute[i][bit] = adjacent ? kSubstituteAdjacentCost : kSubstituteDefaultCost;
                     if (i == 0)
@@ -190,7 +225,9 @@ namespace
                 {
                     bool same = a[i - 1] == b[j - 1];
                     float bestCost = at(i - 1, j - 1) +
-                        (same ? 0.0f : (i == 1 && j > 1 ? _substitute[0] : substitute)[LetterBitIndex(b[j - 1])]);
+                        (same ? 0.0f
+                            : Casing::Base(a[i - 1]) == Casing::Base(b[j - 1]) ? kAccentCost
+                            : (i == 1 && j > 1 ? _substitute[0] : substitute)[LetterBitIndex(b[j - 1])]);
                     int bestEdits = editsAt(i - 1, j - 1) + (same ? 0 : 1);
                     auto offer = [&](float cost, int count)
                     {
@@ -272,11 +309,17 @@ float Autocorrector::LowerBound(uint32_t letters, size_t length, uint32_t otherL
     // dearer side is the bound - and the length difference, in insertions
     // or deletions, too. Most of a bucket is further away than any
     // candidate may be, and this says so in a few dozen operations.
+    // A letter that may be an accented form of one the other word has
+    // (or the plain form of one) may cost as little as kAccentCost.
     auto cost = [&](uint32_t mine, uint32_t others)
     {
         float total = 0.0f;
         for (uint32_t rest = mine & ~others; rest != 0; rest &= rest - 1)
-            total += (others & _nearMask[std::countr_zero(rest)]) != 0 ? kSubstituteAdjacentCost : kDoubledLetterCost;
+        {
+            int bit = std::countr_zero(rest);
+            total += (others & kAccentTwins[bit]) != 0 ? kAccentCost
+                : (others & _nearMask[bit]) != 0 ? kSubstituteAdjacentCost : kDoubledLetterCost;
+        }
         return total;
     };
     float bound = (std::max)(cost(letters, otherLetters), cost(otherLetters, letters));

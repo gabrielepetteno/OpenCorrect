@@ -9,6 +9,7 @@
 //    that was removed must stay gone, frequency relationships).
 //
 // Exit code: the number of failures, 0 if everything passed.
+#include "../src/prediction/casing.h"
 #include "../src/prediction/language_detector.h"
 #include "../src/prediction/suggestion_engine.h"
 #include "../src/prediction/utf8.h"
@@ -128,7 +129,25 @@ namespace
         return text.substr(0, s.wordStart) + (s.middleIsActive ? s.middle : s.word) + L" ";
     }
 
-    void RunCaseFile(const std::string &path, SuggestionEngine &english, SuggestionEngine &german)
+    // The Spanish engine, for the audits' keyboard (AuditKeyboard).
+    const SuggestionEngine *g_spanishEngine = nullptr;
+
+    // A Spanish keyboard: QWERTY with n-tilde right of l.
+    KeyboardLayout SpanishKeyboard()
+    {
+        const wchar_t middle[] = { L'a', L's', L'd', L'f', L'g', L'h', L'j', L'k', L'l', 0x00F1, 0 };
+        return KeyboardLayout(L"qwertyuiop", middle, L"zxcvbnm");
+    }
+
+    KeyboardLayout KeyboardNamed(const std::wstring &name)
+    {
+        return name == L"qwertz" ? KeyboardLayout::Qwertz() : name == L"es" ? SpanishKeyboard() : KeyboardLayout::Qwerty();
+    }
+
+    // The keyboard the audits type on: German QWERTZ, Spanish for Spanish.
+    KeyboardLayout AuditKeyboard(const SuggestionEngine &engine);
+
+    void RunCaseFile(const std::string &path, SuggestionEngine &english, SuggestionEngine &german, SuggestionEngine &spanish)
     {
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
@@ -152,19 +171,20 @@ namespace
 
             std::wstring where = L"suggestion_cases.txt:" + std::to_wstring(lineNumber) + L": ";
             auto fields = Split(line, L" | ");
-            // "en", "de", or with the keyboard: "de/qwertz" (default: US QWERTY).
+            // "en", "de", "es", or with the keyboard: "de/qwertz", "es/es"
+            // (default: US QWERTY).
             std::wstring language = fields.empty() ? L"" : fields[0].substr(0, fields[0].find(L'/'));
             std::wstring keyboard = fields.empty() || fields[0].find(L'/') == std::wstring::npos
                 ? L"qwerty" : fields[0].substr(fields[0].find(L'/') + 1);
-            if (fields.size() < 3 || fields.size() > 4 || (language != L"en" && language != L"de") ||
-                (keyboard != L"qwerty" && keyboard != L"qwertz"))
+            if (fields.size() < 3 || fields.size() > 4 || (language != L"en" && language != L"de" && language != L"es") ||
+                (keyboard != L"qwerty" && keyboard != L"qwertz" && keyboard != L"es"))
             {
                 Check(where + L"malformed line", false);
                 continue;
             }
 
-            SuggestionEngine &engine = language == L"de" ? german : english;
-            engine.SetKeyboardLayout(keyboard == L"qwertz" ? KeyboardLayout::Qwertz() : KeyboardLayout::Qwerty());
+            SuggestionEngine &engine = language == L"de" ? german : language == L"es" ? spanish : english;
+            engine.SetKeyboardLayout(KeyboardNamed(keyboard));
             std::wstring typed = Unescape(fields[1]);
             std::wstring expected = Unescape(fields[2]) + L" ";
             Suggestions s = engine.Suggest(typed, true);
@@ -190,6 +210,7 @@ namespace
         }
         english.SetKeyboardLayout(KeyboardLayout::Qwerty());
         german.SetKeyboardLayout(KeyboardLayout::Qwerty());
+        spanish.SetKeyboardLayout(KeyboardLayout::Qwerty());
     }
 
     bool CompletionsContain(const Predictor &p, const wchar_t *prefix, const wchar_t *expected)
@@ -703,7 +724,7 @@ namespace
     // correction. Not a pass/fail test: a tool for finding what to fix.
     int Audit(SuggestionEngine &engine, const std::wstring &path)
     {
-        engine.SetKeyboardLayout(KeyboardLayout::Qwertz()); // a German keyboard
+        engine.SetKeyboardLayout(AuditKeyboard(engine));
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
         {
@@ -762,19 +783,23 @@ namespace
 
 namespace
 {
-    // prediction_tests.exe --detect <en|de> <text file> <en|de> [contextWords
-    // maxWordEvidence selectedBias]: automatic language detection on
+    // prediction_tests.exe --detect <en|de|es> <text file> <en|de|es> [contextWords
+    // maxWordEvidence selectedBias [wordsToSwitch]]: automatic language detection on
     // correctly written sentences of a known language (the first argument),
     // with the tray set to the second. Typing each sentence word by word:
     // how often the detector picks the right language (by the word's
     // position in the sentence), and how many correct words Space would
     // change with detection versus with the tray's language alone.
-    int DetectAudit(SuggestionEngine &english, SuggestionEngine &german, bool textIsGerman, const std::wstring &path,
-        bool selectedGerman, int argc, wchar_t **argv)
+    // PI_DETECT_LANGUAGES: the languages taking part, e.g. "en,de,es"
+    // (default "en,de", as before Spanish).
+    int DetectAudit(SuggestionEngine *const engines[LanguageDetector::kLanguageCount], LanguageDetector::Language truth,
+        const std::wstring &path, LanguageDetector::Language selected, int argc, wchar_t **argv)
     {
-        english.SetKeyboardLayout(KeyboardLayout::Qwertz());
-        german.SetKeyboardLayout(KeyboardLayout::Qwertz());
-        LanguageDetector detector(english.GetPredictor().GetDictionary(), german.GetPredictor().GetDictionary());
+        using Language = LanguageDetector::Language;
+        LanguageDetector detector(engines[0]->GetPredictor().GetDictionary(), engines[1]->GetPredictor().GetDictionary());
+        detector.SetDictionary(Language::Spanish, &engines[2]->GetPredictor().GetDictionary());
+        for (int i = 0; i < LanguageDetector::kLanguageCount; ++i)
+            engines[i]->SetKeyboardLayout(AuditKeyboard(*engines[i]));
         if (argc >= 8)
         {
             detector.settings.contextWords = _wtoi(argv[5]);
@@ -783,9 +808,10 @@ namespace
             if (argc > 8)
                 detector.settings.wordsToSwitch = _wtoi(argv[8]);
         }
-        using Language = LanguageDetector::Language;
-        Language truth = textIsGerman ? Language::German : Language::English;
-        Language selected = selectedGerman ? Language::German : Language::English;
+        std::wstring taking = Env(L"PI_DETECT_LANGUAGES").value_or(L"en,de");
+        unsigned allowed = (taking.find(L"en") != std::wstring::npos ? LanguageDetector::Bit(Language::English) : 0) |
+            (taking.find(L"de") != std::wstring::npos ? LanguageDetector::Bit(Language::German) : 0) |
+            (taking.find(L"es") != std::wstring::npos ? LanguageDetector::Bit(Language::Spanish) : 0);
 
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
@@ -794,6 +820,7 @@ namespace
             return 1;
         }
         int right[3] = {}, total[3] = {};
+        int detectedAs[LanguageDetector::kLanguageCount] = {};
         int changedDetected = 0, changedSelected = 0, words = 0;
         std::string rawLine;
         while (std::getline(file, rawLine))
@@ -821,15 +848,16 @@ namespace
                 if (hasDigit)
                     continue;
                 std::wstring typed = line.substr(0, end);
-                Language detected = detector.Detect(typed, selected);
+                Language detected = detector.Detect(typed, selected, nullptr, true, allowed);
                 int bucket = (std::min)(position, 2);
                 ++total[bucket];
                 right[bucket] += detected == truth ? 1 : 0;
+                ++detectedAs[static_cast<int>(detected)];
                 ++position;
                 ++words;
 
-                Suggestions withDetection = (detected == Language::German ? german : english).Suggest(typed, true);
-                Suggestions withSelected = (selectedGerman ? german : english).Suggest(typed, true);
+                Suggestions withDetection = engines[static_cast<int>(detected)]->Suggest(typed, true);
+                Suggestions withSelected = engines[static_cast<int>(selected)]->Suggest(typed, true);
                 changedDetected += withDetection.middleIsActive && withDetection.middle != withDetection.word ? 1 : 0;
                 changedSelected += withSelected.middleIsActive && withSelected.middle != withSelected.word ? 1 : 0;
             }
@@ -838,6 +866,7 @@ namespace
         wprintf(L"detected right: 1st word %.1f%%, 2nd %.1f%%, 3rd+ %.1f%%, all %.1f%% (%d words)\n",
             percent(right[0], total[0]), percent(right[1], total[1]), percent(right[2], total[2]),
             percent(right[0] + right[1] + right[2], words), words);
+        wprintf(L"detected as: English %d, German %d, Spanish %d\n", detectedAs[0], detectedAs[1], detectedAs[2]);
         wprintf(L"false corrections: %d with detection, %d with the tray's language alone\n", changedDetected, changedSelected);
         return 0;
     }
@@ -860,7 +889,7 @@ namespace
         // sizes are compared on the same words.
         Dictionary reference;
         bool haveReference = !referencePath.empty() && reference.LoadFromFile(referencePath);
-        const KeyboardLayout keyboard = KeyboardLayout::Qwertz();
+        const KeyboardLayout keyboard = AuditKeyboard(engine);
         engine.SetKeyboardLayout(keyboard);
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
@@ -870,7 +899,8 @@ namespace
         }
         std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
         std::wstring text = Utf8ToWide(bytes);
-        const std::wstring letters = std::wstring(L"abcdefghijklmnopqrstuvwxyz") + wchar_t(0x00E4) + wchar_t(0x00F6) + wchar_t(0x00FC);
+        const std::wstring letters = std::wstring(L"abcdefghijklmnopqrstuvwxyz") + wchar_t(0x00E4) + wchar_t(0x00F6) + wchar_t(0x00FC) +
+            wchar_t(0x00F1);
 
         int typos = 0, fixed = 0, realWords = 0;
         double micros = 0;
@@ -886,7 +916,7 @@ namespace
             {
                 std::wstring lowerWord = word;
                 for (auto &c : lowerWord)
-                    c = static_cast<wchar_t>(std::towlower(c));
+                    c = static_cast<wchar_t>(Casing::Lower(c));
                 size_t at = where == L"first" ? 0 : where == L"last" ? word.size() - 1 : word.size() / 2;
                 wchar_t replacement = 0;
                 for (wchar_t c : letters)
@@ -898,7 +928,15 @@ namespace
                     }
                 }
                 std::wstring typo = word;
-                if (kind == L"swap")
+                if (kind == L"accent")
+                {
+                    // Every accent left out ("tambien", "nino"), as typed on
+                    // a keyboard without dead keys; words without one don't
+                    // count.
+                    for (auto &c : typo)
+                        c = Casing::Base(c);
+                }
+                else if (kind == L"swap")
                     std::swap(typo[at == 0 ? 1 : at - 1], typo[at]);
                 else if (kind == L"drop")
                     typo.erase(at, 1);
@@ -921,7 +959,7 @@ namespace
                         micros += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count();
                         std::wstring result = s.middleIsActive ? s.middle : typo;
                         for (auto &c : result)
-                            c = static_cast<wchar_t>(std::towlower(c));
+                            c = static_cast<wchar_t>(Casing::Lower(c));
                         if (result == lowerWord)
                             ++fixed;
                         else if (Env(L"PI_VERBOSE"))
@@ -948,9 +986,9 @@ namespace
     // what the bar shows for the word at the end of that text and what Space
     // does with it - to look at a report without typing it. Times the call
     // too (the fastest of a few).
-    int ShowSuggestion(SuggestionEngine &engine, bool qwertz, const std::wstring &text)
+    int ShowSuggestion(SuggestionEngine &engine, const std::wstring &keyboard, const std::wstring &text)
     {
-        engine.SetKeyboardLayout(qwertz ? KeyboardLayout::Qwertz() : KeyboardLayout::Qwerty());
+        engine.SetKeyboardLayout(KeyboardNamed(keyboard));
         Suggestions s = engine.Suggest(text, true);
         double fastest = 1e9;
         for (int i = 0; i < 20; ++i)
@@ -998,7 +1036,7 @@ namespace
 
     // --suggest <language> @<file>: the same for every line of a UTF-8 file,
     // one block each, separated by a blank line.
-    int ShowSuggestions(SuggestionEngine &engine, bool qwertz, const std::wstring &path)
+    int ShowSuggestions(SuggestionEngine &engine, const std::wstring &keyboard, const std::wstring &path)
     {
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
@@ -1016,7 +1054,7 @@ namespace
                 line.erase(0, 1);
             if (line.empty())
                 continue;
-            ShowSuggestion(engine, qwertz, line);
+            ShowSuggestion(engine, keyboard, line);
             wprintf(L"\n");
         }
         return 0;
@@ -1032,7 +1070,7 @@ namespace
     // often it's completed to exactly the word that was cut.
     int PrefixAudit(SuggestionEngine &engine, const std::wstring &path, const std::wstring &referencePath)
     {
-        engine.SetKeyboardLayout(KeyboardLayout::Qwertz());
+        engine.SetKeyboardLayout(AuditKeyboard(engine));
         Dictionary reference;
         bool haveReference = !referencePath.empty() && reference.LoadFromFile(referencePath);
         std::ifstream file(path, std::ios::binary);
@@ -1455,6 +1493,54 @@ static void TestBrake()
     Check(L"brake: the third slow call engages it", Brake::Engaged());
 }
 
+namespace
+{
+    // Spanish: three-way language detection, and what the engine itself
+    // does that the case file can't say (the case file covers the words).
+    void RunSpanishChecks(SuggestionEngine &english, SuggestionEngine &german, SuggestionEngine &spanish)
+    {
+        using Language = LanguageDetector::Language;
+        LanguageDetector detector(english.GetPredictor().GetDictionary(), german.GetPredictor().GetDictionary());
+        detector.SetDictionary(Language::Spanish, &spanish.GetPredictor().GetDictionary());
+        const unsigned all = LanguageDetector::kAllLanguages;
+        const unsigned noSpanish = LanguageDetector::Bit(Language::English) | LanguageDetector::Bit(Language::German);
+        Check(L"detect: Spanish with the tray on German, Spanish ticked",
+            detector.Detect(L"Creo que esto es", Language::German, nullptr, true, all) == Language::Spanish);
+        Check(L"detect: Spanish with the tray on English, Spanish ticked",
+            detector.Detect(L"No s\x00E9 lo que quieres decir", Language::English, nullptr, true, all) == Language::Spanish);
+        Check(L"detect: Spanish not ticked: never Spanish",
+            detector.Detect(L"Creo que esto es", Language::German, nullptr, true, noSpanish) != Language::Spanish);
+        Check(L"detect: German with the tray on Spanish",
+            detector.Detect(L"Ich glaube, das ist", Language::Spanish, nullptr, true, all) == Language::German);
+        Check(L"detect: English with the tray on Spanish",
+            detector.Detect(L"I think this is", Language::Spanish, nullptr, true, all) == Language::English);
+        Check(L"detect: German stays German with Spanish ticked",
+            detector.Detect(L"Ich habe das nicht gewusst", Language::German, nullptr, true, all) == Language::German);
+        Check(L"detect: English stays English with Spanish ticked",
+            detector.Detect(L"I did not know that", Language::English, nullptr, true, all) == Language::English);
+        Check(L"detect: two Spanish words don't switch from German",
+            detector.Detect(L"Das ist muy bien", Language::German, nullptr, true, all) == Language::German);
+        Check(L"detect: a Spanish name alone stays", detector.Detect(L"Madrid", Language::German, nullptr, true, all) == Language::German);
+        // The selected language always takes part, ticked or not.
+        Check(L"detect: Spanish selected though not ticked stays",
+            detector.Detect(L"Creo que esto es", Language::Spanish, nullptr, true, noSpanish) == Language::Spanish);
+
+        // An accent typed where the list has the word without one is left
+        // alone: the list has both "esta" and "est\x00E1".
+        Check(L"es: \"esta\" and \"est\x00E1\" both stay",
+            AfterSpace(L"1 esta", spanish.Suggest(L"1 esta", true)) == L"1 esta " &&
+            AfterSpace(L"1 est\x00E1", spanish.Suggest(L"1 est\x00E1", true)) == L"1 est\x00E1 ");
+        // Accents don't change German or English: "fur" isn't "f\x00FCr" by an accent.
+        Check(L"accents: an umlaut isn't an accent", Casing::Base(0x00FC) == 0x00FC && Casing::Base(0x00E9) == L'e' &&
+            Casing::Base(0x00F1) == L'n');
+    }
+
+    KeyboardLayout AuditKeyboard(const SuggestionEngine &engine)
+    {
+        return &engine == g_spanishEngine ? SpanishKeyboard() : KeyboardLayout::Qwertz();
+    }
+}
+
 int wmain(int argc, wchar_t **argv)
 {
     // Never into a real diagnostics file (a running tray may have
@@ -1468,8 +1554,16 @@ int wmain(int argc, wchar_t **argv)
 
     SuggestionEngine english;
     SuggestionEngine german;
+    SuggestionEngine spanish;
+    g_spanishEngine = &spanish;
     auto loadStarted = std::chrono::steady_clock::now();
-    if (!english.Load(dictionaryDir, L"en_US") || !german.Load(dictionaryDir, L"de_DE"))
+    // Spanish only where it's used, as in the text service for someone who
+    // doesn't write it: the --audit line below is what German and English
+    // cost alone.
+    bool needsSpanish = argc < 3 || std::wstring(argv[2]).starts_with(L"es") ||
+        (argc >= 5 && std::wstring(argv[1]) == L"--detect");
+    if (!english.Load(dictionaryDir, L"en_US") || !german.Load(dictionaryDir, L"de_DE") ||
+        (needsSpanish && !spanish.Load(dictionaryDir, L"es_ES")))
     {
         wprintf(L"Failed to load the word lists from %s\n", dictionaryDir.c_str());
         return 1;
@@ -1484,30 +1578,44 @@ int wmain(int argc, wchar_t **argv)
     if (auto value = Env(L"PI_OTHER_LANGUAGE_MIN"))
         otherMin = _wtoi(value->c_str());
     german.SetOtherLanguage(otherMin > 0 ? &english.GetPredictor().GetDictionary() : nullptr, otherMin);
+    if (needsSpanish && !Env(L"PI_SPANISH_NO_ENGLISH"))
+        spanish.SetOtherLanguage(otherMin > 0 ? &english.GetPredictor().GetDictionary() : nullptr, otherMin);
+    auto engineFor = [&](const std::wstring &language) -> SuggestionEngine &
+    {
+        return language.starts_with(L"de") ? german : language.starts_with(L"es") ? spanish : english;
+    };
+    auto languageFor = [](const std::wstring &language)
+    {
+        return language == L"de" ? LanguageDetector::Language::German
+            : language == L"es" ? LanguageDetector::Language::Spanish : LanguageDetector::Language::English;
+    };
 
     if (argc == 4 && std::wstring(argv[1]) == L"--suggest")
     {
         std::wstring language = argv[2];
-        bool qwertz = language.ends_with(L"/qwertz");
-        SuggestionEngine &engine = language.starts_with(L"de") ? german : english;
+        std::wstring keyboard = language.find(L'/') != std::wstring::npos ? language.substr(language.find(L'/') + 1) : L"qwerty";
+        SuggestionEngine &engine = engineFor(language);
         std::wstring text = argv[3];
         if (text.starts_with(L"@"))
-            return ShowSuggestions(engine, qwertz, text.substr(1));
-        return ShowSuggestion(engine, qwertz, text);
+            return ShowSuggestions(engine, keyboard, text.substr(1));
+        return ShowSuggestion(engine, keyboard, text);
     }
 
     if ((argc == 4 || argc == 5) && std::wstring(argv[1]) == L"--prefixes")
-        return PrefixAudit(std::wstring(argv[2]) == L"de" ? german : english, argv[3], argc == 5 ? argv[4] : L"");
+        return PrefixAudit(engineFor(argv[2]), argv[3], argc == 5 ? argv[4] : L"");
 
     if (argc >= 5 && std::wstring(argv[1]) == L"--detect")
-        return DetectAudit(english, german, std::wstring(argv[2]) == L"de", argv[3], std::wstring(argv[4]) == L"de", argc, argv);
+    {
+        SuggestionEngine *engines[] = { &english, &german, &spanish };
+        return DetectAudit(engines, languageFor(argv[2]), argv[3], languageFor(argv[4]), argc, argv);
+    }
 
     if ((argc == 4 || argc == 5) && std::wstring(argv[1]) == L"--typos")
-        return TypoAudit(std::wstring(argv[2]) == L"de" ? german : english, argv[3], argc == 5 ? argv[4] : L"");
+        return TypoAudit(engineFor(argv[2]), argv[3], argc == 5 ? argv[4] : L"");
 
     if (argc == 4 && std::wstring(argv[1]) == L"--audit")
     {
-        int result = Audit(std::wstring(argv[2]) == L"de" ? german : english, argv[3]);
+        int result = Audit(engineFor(argv[2]), argv[3]);
         // What every app the text service types in pays for both word
         // lists (it loads them on first use).
         PROCESS_MEMORY_COUNTERS memory{};
@@ -1517,7 +1625,7 @@ int wmain(int argc, wchar_t **argv)
         return result;
     }
 
-    RunCaseFile(PI_TESTS_DIR "suggestion_cases.txt", english, german);
+    RunCaseFile(PI_TESTS_DIR "suggestion_cases.txt", english, german, spanish);
     TestUpdateManifest();
     TestInstallerFile();
     TestProcessSecurity();
@@ -1530,6 +1638,7 @@ int wmain(int argc, wchar_t **argv)
     RunWordListChecks(english, german);
     RunLearningChecks(english, german);
     RunShortcutChecks(english, german, dictionaryDir);
+    RunSpanishChecks(english, german, spanish);
 
     wprintf(L"%d passed, %d failed\n", g_passes, g_failures);
     return g_failures;
