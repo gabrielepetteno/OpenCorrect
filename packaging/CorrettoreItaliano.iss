@@ -42,3 +42,43 @@ Name: "{autoprograms}\Correttore Italiano (sperimentale)"; Filename: "{app}\Pred
 
 [Run]
 Filename: "{app}\PredictiveInputTray.exe"; Description: "Avvia Correttore Italiano"; Flags: nowait postinstall skipifsilent unchecked
+
+[Code]
+const
+  WM_CLOSE = $0010;
+
+function InitializeSetup(): Boolean;
+begin
+  // Upgrades of a DLL already mapped into user processes need a dedicated,
+  // tested migration. Refuse them instead of replacing a loaded service.
+  Result := not DirExists(ExpandConstant('{autopf}\CorrettoreItaliano'));
+  if not Result then
+    MsgBox('Questa versione sperimentale non supporta ancora aggiornamenti sul posto.', mbError, MB_OK);
+end;
+
+procedure InitializeWizard();
+begin
+  // DisableDirPage alone does not prevent an explicit /DIR= override.
+  WizardForm.DirEdit.Text := ExpandConstant('{autopf}\CorrettoreItaliano');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  I: Integer;
+  Tray: HWND;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  Tray := FindWindowByClassName('CorrettoreItalianoTrayWindow');
+  if Tray = 0 then
+    Exit;
+  PostMessage(Tray, WM_CLOSE, 0, 0);
+  for I := 1 to 30 do
+  begin
+    if FindWindowByClassName('CorrettoreItalianoTrayWindow') = 0 then
+      Exit;
+    Sleep(100);
+  end;
+  MsgBox('Chiudi Correttore Italiano prima di disinstallarlo.', mbError, MB_OK);
+  Abort();
+end;

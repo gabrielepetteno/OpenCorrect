@@ -11,6 +11,10 @@ $checks = @{
     'admin installation' = '(?m)^PrivilegesRequired=admin\s*$'
     'fixed directory' = '(?m)^DisableDirPage=yes\s*$'
     'no previous install directory' = '(?m)^UsePreviousAppDir=no\s*$'
+    'enforced install directory' = "WizardForm\.DirEdit\.Text\s*:=\s*ExpandConstant\('\{autopf\}\\CorrettoreItaliano'\)"
+    'no unverified in-place update' = "function InitializeSetup\(\): Boolean;[\s\S]*?DirExists\(ExpandConstant\('\{autopf\}\\CorrettoreItaliano'\)\)"
+    'stop the fork tray on uninstall' = "FindWindowByClassName\('CorrettoreItalianoTrayWindow'\)"
+    'uninstall hook' = 'procedure CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\);'
     'registered service with uninstall' = '(?m)^Source: .*PredictiveInputTIP\.dll.*regserver.*uninsrestartdelete'
 }
 foreach ($key in $checks.Keys) {
