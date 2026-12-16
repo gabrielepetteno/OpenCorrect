@@ -67,7 +67,11 @@ original; however, `immobilizzo` incorrectly became `Immobilizza`. The tray
 was stopped. A source change for the latter case passes an engine test but
 has not been installed or re-tested in the Windows text service. The
 experimental installer does not yet support safe in-place updates of loaded
-DLLs; never overwrite a service DLL loaded by running applications.
+DLLs; never overwrite a service DLL loaded by running applications. The
+current installer source refuses an existing installation, fixes the target
+directory in the wizard and requests the fork tray to exit on uninstall.
+These are statically checked and compile, but have not yet been exercised
+end to end. The installer used on the development PC predates these guards.
 
 Inputs used for this experiment:
 
