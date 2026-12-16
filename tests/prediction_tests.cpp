@@ -1670,6 +1670,7 @@ int wmain(int argc, wchar_t **argv)
         Check(L"italian: keep a correct word", AfterSpace(L"1 buongiorno", italian.Suggest(L"1 buongiorno", true)) == L"1 buongiorno ");
         Check(L"italian: keep a correct inflected verb", AfterSpace(L"1 ritornavo", italian.Suggest(L"1 ritornavo", true)) == L"1 ritornavo ");
         Check(L"italian: keep another correct verb", AfterSpace(L"1 scambieresti", italian.Suggest(L"1 scambieresti", true)) == L"1 scambieresti ");
+        Check(L"italian: keep first person verb", AfterSpace(L"1 immobilizzo", italian.Suggest(L"1 immobilizzo", true)) == L"1 immobilizzo ");
         Check(L"italian: keep imperative with pronoun", AfterSpace(L"1 riscrivilo", italian.Suggest(L"1 riscrivilo", true)) == L"1 riscrivilo ");
         Check(L"italian: keep infinitive with pronoun", AfterSpace(L"1 capirvi", italian.Suggest(L"1 capirvi", true)) == L"1 capirvi ");
         Check(L"italian: correct a missing letter", AfterSpace(L"1 abbandoare", italian.Suggest(L"1 abbandoare", true)) == L"1 abbandonare ");

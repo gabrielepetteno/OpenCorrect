@@ -1068,6 +1068,14 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
     // Italian inflections absent from the frequency-ranked list are still
     // valid words. Curated explicit corrections retain priority.
     bool isKnownWord = _knownWords && _knownWords->CountOf(lowerWord) > 0 && !_contractions.Lookup(lowerWord);
+    if (_knownWords && !isKnownWord && lowerWord.size() >= 5 && lowerWord.ends_with(L"o") && !_contractions.Lookup(lowerWord))
+    {
+        // A regular first-person singular may be absent from the source word
+        // list even though its infinitive is known ("immobilizzo").
+        std::wstring stem = lowerWord.substr(0, lowerWord.size() - 1);
+        isKnownWord = _knownWords->CountOf(stem + L"are") > 0 || _knownWords->CountOf(stem + L"ere") > 0 ||
+            _knownWords->CountOf(stem + L"ire") > 0;
+    }
     if (_knownWords && !isKnownWord && !_contractions.Lookup(lowerWord))
     {
         // An attached pronoun often creates a valid form absent from a word
