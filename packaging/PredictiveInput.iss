@@ -17,6 +17,7 @@
 ; entry, closing and starting the tray): each user's tray sees the new
 ; version installed and restarts itself on it.
 
+#error "Installer creation is disabled in this prototype until fork isolation is reviewed."
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif

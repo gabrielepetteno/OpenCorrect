@@ -17,6 +17,7 @@
 # dist\PredictiveInput-diagnostics.zip; the regular build has none of it.
 param([string]$Version = "", [switch]$Diagnostics)
 $ErrorActionPreference = "Stop"
+throw "Packaging is disabled in this prototype until fork isolation and installation are reviewed."
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $suffix = if ($Diagnostics) { "-diagnostics" } else { "" }
 $buildDir = Join-Path $repoRoot "build-release$suffix"

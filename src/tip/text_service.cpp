@@ -339,12 +339,29 @@ void TextService::EnsureSpanishLoaded()
     _detector.SetDictionary(LanguageDetector::Language::Spanish, &_spanish.GetPredictor().GetDictionary());
 }
 
+void TextService::EnsureItalianLoaded()
+{
+    if (_italianLoaded)
+        return;
+    _italianLoaded = true;
+    Brake::ExcuseCurrent();
+    std::wstring dictionaryDir = GetModuleDirectory() + L"dictionaries\\";
+    if (!_italian.Load(dictionaryDir, L"it_IT"))
+        Logging::Debug(L"Failed to load some it_IT word lists from " + dictionaryDir);
+    _italian.SetLearnedWords(_learnedWords);
+    _italian.SetShortcuts(_shortcutsOn, _userShortcuts);
+    if (_keyboardLayout != nullptr)
+        _italian.SetKeyboardLayout(ReadKeyboardLayout(_keyboardLayout));
+    _detector.SetDictionary(LanguageDetector::Language::Italian, &_italian.GetPredictor().GetDictionary());
+}
+
 SuggestionEngine &TextService::EngineFor(LanguageDetector::Language language)
 {
     switch (language)
     {
     case LanguageDetector::Language::German: return _german;
     case LanguageDetector::Language::Spanish: return _spanishLoaded ? _spanish : _english;
+    case LanguageDetector::Language::Italian: return _italianLoaded ? _italian : _english;
     default: return _english;
     }
 }
@@ -443,7 +460,8 @@ void TextService::Note(const wchar_t *event, std::wstring_view how, std::initial
         fields.push_back(detail);
     // However many words there are, all of them are recorded.
     const wchar_t *language = _typingLanguage == LanguageDetector::Language::German ? L"de"
-        : _typingLanguage == LanguageDetector::Language::Spanish ? L"es" : L"en";
+        : _typingLanguage == LanguageDetector::Language::Spanish ? L"es"
+        : _typingLanguage == LanguageDetector::Language::Italian ? L"it" : L"en";
     Diagnostics::Record(language, event, std::span<const std::wstring_view>(fields));
 }
 
@@ -1314,7 +1332,8 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         {
             _typingLanguage = at.language;
             Logging::Debug(at.language == LanguageDetector::Language::German ? L"language: German"
-                : at.language == LanguageDetector::Language::Spanish ? L"language: Spanish" : L"language: English");
+                : at.language == LanguageDetector::Language::Spanish ? L"language: Spanish"
+                : at.language == LanguageDetector::Language::Italian ? L"language: Italian" : L"language: English");
             // Which word tipped it, and whether detection or the tray's
             // choice did.
             if (!at.suggestions.word.empty())
@@ -1439,6 +1458,8 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     unsigned languages = LanguageState::ReadLanguages() | LanguageState::Bit(LanguageState::Read());
     if ((languages & LanguageState::Bit(LanguageState::Language::Spanish)) != 0)
         EnsureSpanishLoaded();
+    if ((languages & LanguageState::Bit(LanguageState::Language::Italian)) != 0)
+        EnsureItalianLoaded();
     // Only what was typed counts (_typedWords): right after Ctrl+V the
     // pasted text is all there is before the caret, and it would decide
     // the language ("und" became "understand" after pasted English). The word at the

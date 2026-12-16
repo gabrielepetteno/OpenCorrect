@@ -1,5 +1,21 @@
 # Third-party data
 
+## Italian prototype (not yet released)
+
+`it_IT.txt` is an experimental frequency list based on
+hermitdave/FrequencyWords `content/2018/it/it_full.txt`, content licensed
+CC BY-SA 4.0, filtered to Latin letters and augmented with forms attested
+at least 30 times in Italian Wikipedia. `it_IT_counts.bin` is generated
+from IlyaSemenov/wikipedia-word-frequency `results/itwiki-2022-08-30.txt`,
+following the same procedure as the other Wikipedia count files below.
+`it_IT_known_counts.bin` hashes the entries in napolux/paroleitaliane,
+`paroleitaliane/660000_parole_italiane.txt`, distributed by that project
+under the MIT licence: https://github.com/napolux/paroleitaliane.
+Copyright (c) 2016 Francesco Napoletano. The original MIT licence is
+reproduced at the end of this file.
+The upstream licensing and provenance of that collection should be reviewed
+before distribution. These resources have not passed release validation.
+
 The word lists in `resources/dictionaries/` are derived from the sources
 below. None of their text is shipped; the lists hold words with frequency
 counts and casing decisions. How each list was built: `tools/dictionaries/`
@@ -69,3 +85,27 @@ names, lowercased, each with a placeholder count.
 `*_contractions.txt`, `*_shortcuts.txt`, `de_DE_noun_markers.txt` and `de_DE_s_stems.txt` were
 compiled for this project; like the rest of the folder they are under
 CC BY-SA 4.0.
+
+## napolux/paroleitaliane MIT licence
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Francesco Napoletano
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

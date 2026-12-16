@@ -6,7 +6,7 @@
 
 namespace
 {
-    constexpr wchar_t kTaskName[] = L"TapCorrect Update";
+    constexpr wchar_t kTaskName[] = L"Correttore Italiano Update";
     constexpr wchar_t kArguments[] = L"--install-update";
     // The local system account runs it; administrators and the system may
     // change it; every signed-in user may read and start it (FRFX), which
@@ -82,8 +82,8 @@ bool UpdateTask::Register(const std::wstring &exePath)
     Com<IRegistrationInfo> info;
     if (SUCCEEDED(task->get_RegistrationInfo(&info)))
     {
-        Bstr author(L"TapCorrect");
-        Bstr description(L"Installs signed TapCorrect updates in the background, without a prompt.");
+        Bstr author(L"Correttore Italiano");
+        Bstr description(L"Installs signed Correttore Italiano updates in the background.");
         info->put_Author(author);
         info->put_Description(description);
     }

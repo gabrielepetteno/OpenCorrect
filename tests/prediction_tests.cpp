@@ -23,8 +23,11 @@
 #include "../src/common/process_security.h"
 #include "../src/common/logging.h"
 #include "../src/common/shortcuts.h"
+#include "../src/common/language_state.h"
+#include "../src/common/product.h"
 
 #include <windows.h>
+#include "../src/tip/guids.h"
 #include <psapi.h>
 #include <sddl.h>
 #include <shellapi.h>
@@ -131,6 +134,7 @@ namespace
 
     // The Spanish engine, for the audits' keyboard (AuditKeyboard).
     const SuggestionEngine *g_spanishEngine = nullptr;
+    const SuggestionEngine *g_italianEngine = nullptr;
 
     // A Spanish keyboard: QWERTY with n-tilde right of l.
     KeyboardLayout SpanishKeyboard()
@@ -798,6 +802,7 @@ namespace
         using Language = LanguageDetector::Language;
         LanguageDetector detector(engines[0]->GetPredictor().GetDictionary(), engines[1]->GetPredictor().GetDictionary());
         detector.SetDictionary(Language::Spanish, &engines[2]->GetPredictor().GetDictionary());
+        detector.SetDictionary(Language::Italian, &engines[3]->GetPredictor().GetDictionary());
         for (int i = 0; i < LanguageDetector::kLanguageCount; ++i)
             engines[i]->SetKeyboardLayout(AuditKeyboard(*engines[i]));
         if (argc >= 8)
@@ -811,7 +816,8 @@ namespace
         std::wstring taking = Env(L"PI_DETECT_LANGUAGES").value_or(L"en,de");
         unsigned allowed = (taking.find(L"en") != std::wstring::npos ? LanguageDetector::Bit(Language::English) : 0) |
             (taking.find(L"de") != std::wstring::npos ? LanguageDetector::Bit(Language::German) : 0) |
-            (taking.find(L"es") != std::wstring::npos ? LanguageDetector::Bit(Language::Spanish) : 0);
+            (taking.find(L"es") != std::wstring::npos ? LanguageDetector::Bit(Language::Spanish) : 0) |
+            (taking.find(L"it") != std::wstring::npos ? LanguageDetector::Bit(Language::Italian) : 0);
 
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
@@ -866,7 +872,7 @@ namespace
         wprintf(L"detected right: 1st word %.1f%%, 2nd %.1f%%, 3rd+ %.1f%%, all %.1f%% (%d words)\n",
             percent(right[0], total[0]), percent(right[1], total[1]), percent(right[2], total[2]),
             percent(right[0] + right[1] + right[2], words), words);
-        wprintf(L"detected as: English %d, German %d, Spanish %d\n", detectedAs[0], detectedAs[1], detectedAs[2]);
+        wprintf(L"detected as: English %d, German %d, Spanish %d, Italian %d\n", detectedAs[0], detectedAs[1], detectedAs[2], detectedAs[3]);
         wprintf(L"false corrections: %d with detection, %d with the tray's language alone\n", changedDetected, changedSelected);
         return 0;
     }
@@ -1537,7 +1543,8 @@ namespace
 
     KeyboardLayout AuditKeyboard(const SuggestionEngine &engine)
     {
-        return &engine == g_spanishEngine ? SpanishKeyboard() : KeyboardLayout::Qwertz();
+        return &engine == g_spanishEngine ? SpanishKeyboard()
+            : &engine == g_italianEngine ? KeyboardLayout::Qwerty() : KeyboardLayout::Qwertz();
     }
 }
 
@@ -1555,6 +1562,8 @@ int wmain(int argc, wchar_t **argv)
     SuggestionEngine english;
     SuggestionEngine german;
     SuggestionEngine spanish;
+    SuggestionEngine italian;
+    g_italianEngine = &italian;
     g_spanishEngine = &spanish;
     auto loadStarted = std::chrono::steady_clock::now();
     // Spanish only where it's used, as in the text service for someone who
@@ -1562,8 +1571,10 @@ int wmain(int argc, wchar_t **argv)
     // cost alone.
     bool needsSpanish = argc < 3 || std::wstring(argv[2]).starts_with(L"es") ||
         (argc >= 5 && std::wstring(argv[1]) == L"--detect");
+    bool needsItalian = argc >= 3 && (std::wstring(argv[2]).starts_with(L"it") || std::wstring(argv[1]) == L"--detect");
     if (!english.Load(dictionaryDir, L"en_US") || !german.Load(dictionaryDir, L"de_DE") ||
-        (needsSpanish && !spanish.Load(dictionaryDir, L"es_ES")))
+        (needsSpanish && !spanish.Load(dictionaryDir, L"es_ES")) ||
+        (needsItalian && !italian.Load(dictionaryDir, L"it_IT")))
     {
         wprintf(L"Failed to load the word lists from %s\n", dictionaryDir.c_str());
         return 1;
@@ -1582,12 +1593,14 @@ int wmain(int argc, wchar_t **argv)
         spanish.SetOtherLanguage(otherMin > 0 ? &english.GetPredictor().GetDictionary() : nullptr, otherMin);
     auto engineFor = [&](const std::wstring &language) -> SuggestionEngine &
     {
-        return language.starts_with(L"de") ? german : language.starts_with(L"es") ? spanish : english;
+        return language.starts_with(L"de") ? german : language.starts_with(L"es") ? spanish
+            : language.starts_with(L"it") ? italian : english;
     };
     auto languageFor = [](const std::wstring &language)
     {
         return language == L"de" ? LanguageDetector::Language::German
-            : language == L"es" ? LanguageDetector::Language::Spanish : LanguageDetector::Language::English;
+            : language == L"es" ? LanguageDetector::Language::Spanish
+            : language == L"it" ? LanguageDetector::Language::Italian : LanguageDetector::Language::English;
     };
 
     if (argc == 4 && std::wstring(argv[1]) == L"--suggest")
@@ -1606,7 +1619,7 @@ int wmain(int argc, wchar_t **argv)
 
     if (argc >= 5 && std::wstring(argv[1]) == L"--detect")
     {
-        SuggestionEngine *engines[] = { &english, &german, &spanish };
+        SuggestionEngine *engines[] = { &english, &german, &spanish, &italian };
         return DetectAudit(engines, languageFor(argv[2]), argv[3], languageFor(argv[4]), argc, argv);
     }
 
@@ -1639,6 +1652,35 @@ int wmain(int argc, wchar_t **argv)
     RunLearningChecks(english, german);
     RunShortcutChecks(english, german, dictionaryDir);
     RunSpanishChecks(english, german, spanish);
+
+    Check(L"fork: product has its own display name", std::wstring(Product::kDisplayName) == L"Correttore Italiano");
+    Check(L"fork: upstream update URL is disabled", Product::kUpdateManifestUrl[0] == L'\0');
+    Check(L"fork: internal product name is separate", std::wstring(Product::kInternalName) != L"PredictiveInput");
+    Check(L"fork: tray window class is separate", std::wstring(Product::kTrayWindowClass) != L"PredictiveInputTrayWindow");
+    const GUID upstreamService = { 0xe5007226, 0xa15a, 0x4617, { 0x8a, 0x76, 0x10, 0xd3, 0xa5, 0xc0, 0x6a, 0x99 } };
+    const GUID upstreamProfile = { 0x0cffc643, 0x6b0d, 0x401c, { 0xa8, 0x96, 0x68, 0x1c, 0x59, 0xc2, 0x5b, 0x79 } };
+    Check(L"fork: service identifier differs from upstream", !IsEqualGUID(CLSID_PredictiveInputTextService, upstreamService));
+    Check(L"fork: profile identifier differs from upstream", !IsEqualGUID(GUID_PredictiveInputProfile, upstreamProfile));
+    Check(L"italian: fourth language is available for settings and detection",
+        LanguageState::kLanguageCount == 4 && LanguageDetector::kLanguageCount == 4);
+    bool italianLoaded = italian.Load(dictionaryDir, L"it_IT");
+    Check(L"italian: load the Italian word lists", italianLoaded);
+    if (italianLoaded)
+    {
+        Check(L"italian: keep a correct word", AfterSpace(L"1 buongiorno", italian.Suggest(L"1 buongiorno", true)) == L"1 buongiorno ");
+        Check(L"italian: keep a correct inflected verb", AfterSpace(L"1 ritornavo", italian.Suggest(L"1 ritornavo", true)) == L"1 ritornavo ");
+        Check(L"italian: keep another correct verb", AfterSpace(L"1 scambieresti", italian.Suggest(L"1 scambieresti", true)) == L"1 scambieresti ");
+        Check(L"italian: keep imperative with pronoun", AfterSpace(L"1 riscrivilo", italian.Suggest(L"1 riscrivilo", true)) == L"1 riscrivilo ");
+        Check(L"italian: keep infinitive with pronoun", AfterSpace(L"1 capirvi", italian.Suggest(L"1 capirvi", true)) == L"1 capirvi ");
+        Check(L"italian: correct a missing letter", AfterSpace(L"1 abbandoare", italian.Suggest(L"1 abbandoare", true)) == L"1 abbandonare ");
+        Check(L"italian: correct a missing accent", AfterSpace(L"1 perche", italian.Suggest(L"1 perche", true)) == L"1 perch\x00E9 ");
+        LanguageDetector detector(english.GetPredictor().GetDictionary(), german.GetPredictor().GetDictionary());
+        detector.SetDictionary(LanguageDetector::Language::Italian, &italian.GetPredictor().GetDictionary());
+        const unsigned allowed = LanguageDetector::Bit(LanguageDetector::Language::English) |
+            LanguageDetector::Bit(LanguageDetector::Language::Italian);
+        Check(L"italian: detect typed Italian text", detector.Detect(L"buongiorno abbiamo mangiato insieme",
+            LanguageDetector::Language::English, nullptr, true, allowed) == LanguageDetector::Language::Italian);
+    }
 
     wprintf(L"%d passed, %d failed\n", g_passes, g_failures);
     return g_failures;

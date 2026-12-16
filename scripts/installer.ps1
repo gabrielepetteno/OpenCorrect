@@ -24,6 +24,7 @@ param(
     [switch]$Diagnostics
 )
 $ErrorActionPreference = "Stop"
+throw "Installer creation is disabled in this prototype until fork isolation and installation are reviewed."
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $suffix = if ($Diagnostics) { "-diagnostics" } else { "" }
 

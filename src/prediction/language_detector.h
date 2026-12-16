@@ -49,8 +49,9 @@ public:
         English = 0,
         German = 1,
         Spanish = 2,
+        Italian = 3,
     };
-    static constexpr int kLanguageCount = 3;
+    static constexpr int kLanguageCount = 4;
     static constexpr unsigned Bit(Language language) { return 1u << static_cast<int>(language); }
     static constexpr unsigned kAllLanguages = (1u << kLanguageCount) - 1;
 

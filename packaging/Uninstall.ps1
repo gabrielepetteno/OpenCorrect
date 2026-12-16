@@ -10,6 +10,7 @@ param(
     [switch]$DataRemoved
 )
 $ErrorActionPreference = "Stop"
+throw "Uninstallation is disabled in this prototype to protect the original application's data."
 
 # The learned words (learned_words.txt): personal data, removed with it.
 # Deleted without administrator rights where possible: the folder belongs to

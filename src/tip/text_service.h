@@ -95,6 +95,7 @@ private:
     // The Spanish word lists, loaded the first time Spanish is ticked or
     // selected (most users never write it: each app would carry them).
     void EnsureSpanishLoaded();
+    void EnsureItalianLoaded();
     SuggestionEngine &EngineFor(LanguageDetector::Language language);
     // Every engine, loaded or not (settings apply to all three).
     template <typename F> void ForEachEngine(F f)
@@ -102,6 +103,7 @@ private:
         f(_english);
         f(_german);
         f(_spanish);
+        f(_italian);
     }
     void SetFocusedContext(ITfContext *context);
     void LogCurrentTextContext(ITfContext *pic, TfEditCookie ec);
@@ -350,6 +352,8 @@ private:
     SuggestionEngine _german;
     SuggestionEngine _spanish;
     bool _spanishLoaded = false;
+    SuggestionEngine _italian;
+    bool _italianLoaded = false;
     // Which of them the text before the caret is written in - the tray's
     // language is only the starting point (see language_detector.h). Built
     // on the engines' word lists, so declared after them.

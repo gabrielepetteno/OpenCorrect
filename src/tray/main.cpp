@@ -53,7 +53,7 @@ namespace
     // seconds for the installer to finish, then the tray restarts on it.
     constexpr UINT_PTR kTimerRestartAfterUpdate = 1;
     constexpr UINT kRestartAfterUpdateDelayMs = 5000;
-    constexpr wchar_t kSettingsKey[] = L"Software\\PredictiveInput";
+    constexpr wchar_t kSettingsKey[] = L"Software\\CorrettoreItaliano";
     // When the text service was first installed for this user (FILETIME
     // ticks, REG_QWORD); 0 for a user from before it was kept, who then
     // isn't told about apps open since before the install.
@@ -566,7 +566,8 @@ namespace
         for (LanguageState::Language language : TrayLanguages::Written())
         {
             UINT id = language == LanguageState::Language::German ? kMenuIdGerman
-                : language == LanguageState::Language::Spanish ? kMenuIdSpanish : kMenuIdEnglish;
+                : language == LanguageState::Language::Spanish ? kMenuIdSpanish
+                : language == LanguageState::Language::Italian ? kMenuIdItalian : kMenuIdEnglish;
             std::wstring label = WithShortcut(LanguageName(language), Shortcuts::Action::SwitchLanguage, g_switchLanguageHotkeyRegistered);
             AppendMenuW(menu, MF_STRING | (current == language ? MF_CHECKED : 0), id, label.c_str());
         }
@@ -705,9 +706,13 @@ namespace
             case kMenuIdSpanish:
                 SetLanguage(LanguageState::Language::Spanish);
                 break;
+            case kMenuIdItalian:
+                SetLanguage(LanguageState::Language::Italian);
+                break;
             case kMenuIdWrittenBase + static_cast<UINT>(LanguageState::Language::English):
             case kMenuIdWrittenBase + static_cast<UINT>(LanguageState::Language::German):
             case kMenuIdWrittenBase + static_cast<UINT>(LanguageState::Language::Spanish):
+            case kMenuIdWrittenBase + static_cast<UINT>(LanguageState::Language::Italian):
                 ToggleWritten(static_cast<LanguageState::Language>(LOWORD(wParam) - kMenuIdWrittenBase));
                 break;
             case kMenuIdAutoStart:
@@ -799,10 +804,10 @@ namespace
 static void ShowBlockedMessage()
 {
     MessageBoxW(nullptr, TrayText::Pick(
-        L"Another program is blocking the settings TapCorrect shares with your apps, so it can't start. "
-        L"Sign out of Windows and in again (or restart the PC), then start TapCorrect again.",
-        L"Ein anderes Programm blockiert die Einstellungen, die TapCorrect mit deinen Apps teilt, deshalb startet es "
-        L"nicht. Melde dich bei Windows ab und wieder an (oder starte den PC neu) und starte TapCorrect dann noch einmal."),
+        L"Another program is blocking the shared settings, so Correttore Italiano can't start. "
+        L"Sign out of Windows and in again (or restart the PC), then start it again.",
+        L"Ein anderes Programm blockiert die gemeinsamen Einstellungen. Melde dich bei Windows ab und wieder an "
+        L"(oder starte den PC neu) und starte Correttore Italiano dann noch einmal."),
         Product::kDisplayName, MB_ICONWARNING);
 }
 
@@ -899,7 +904,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     // harmless, but pointless. Exit quietly instead of stacking up icons.
     // A name another program took first (process_security.h) is said.
     HANDLE mutex = nullptr;
-    switch (ProcessSecurity::ClaimSingleInstance(L"Local\\PredictiveInputTrayMutex", mutex))
+    switch (ProcessSecurity::ClaimSingleInstance(L"Local\\CorrettoreItalianoTrayMutex", mutex))
     {
     case ProcessSecurity::Instance::First:
         break;

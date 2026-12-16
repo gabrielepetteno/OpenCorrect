@@ -19,6 +19,7 @@ namespace TrayLanguages
         {
         case Language::German: return TrayText::Pick(L"German", L"Deutsch");
         case Language::Spanish: return TrayText::Pick(L"Spanish", L"Spanisch");
+        case Language::Italian: return TrayText::Pick(L"Italian", L"Italienisch");
         default: return TrayText::Pick(L"English", L"Englisch");
         }
     }
@@ -26,10 +27,12 @@ namespace TrayLanguages
     inline std::array<Language, LanguageState::kLanguageCount> InOrder()
     {
         if (TrayText::German())
-            return { Language::German, Language::English, Language::Spanish };
+            return { Language::German, Language::English, Language::Spanish, Language::Italian };
         if (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH)
-            return { Language::Spanish, Language::English, Language::German };
-        return { Language::English, Language::German, Language::Spanish };
+            return { Language::Spanish, Language::English, Language::German, Language::Italian };
+        if (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN)
+            return { Language::Italian, Language::English, Language::German, Language::Spanish };
+        return { Language::English, Language::German, Language::Spanish, Language::Italian };
     }
 
     // The languages the user writes in, in that order.

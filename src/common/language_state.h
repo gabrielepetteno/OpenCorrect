@@ -19,8 +19,9 @@ namespace LanguageState
         English = 0,
         German = 1,
         Spanish = 2,
+        Italian = 3,
     };
-    constexpr int kLanguageCount = 3;
+    constexpr int kLanguageCount = 4;
     constexpr unsigned Bit(Language language) { return 1u << static_cast<int>(language); }
     // What a user from before the choice existed writes in.
     constexpr unsigned kEnglishAndGerman = (1u << 0) | (1u << 1);

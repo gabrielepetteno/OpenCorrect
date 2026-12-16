@@ -7,6 +7,7 @@
     to HKEY_LOCAL_MACHINE).
 #>
 $ErrorActionPreference = "Stop"
+throw "Installation is disabled in this prototype until fork isolation is reviewed."
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {

@@ -191,7 +191,6 @@ HRESULT RegisterTextService()
         hr = tsf.Create();
         if (SUCCEEDED(hr))
         {
-            RemoveLegacyKeyboardRegistration(tsf.profiles, tsf.profileMgr, tsf.categoryMgr);
             hr = RegisterProfileAndCategories(tsf);
         }
     }
@@ -222,7 +221,6 @@ HRESULT UnregisterTextService()
                 GUID_PredictiveInputProfile, TF_URP_ALLPROFILES);
             tsf.profiles->Unregister(CLSID_PredictiveInputTextService);
 
-            RemoveLegacyKeyboardRegistration(tsf.profiles, tsf.profileMgr, tsf.categoryMgr);
         }
     }
 

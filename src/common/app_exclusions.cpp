@@ -9,8 +9,8 @@
 
 namespace
 {
-    constexpr wchar_t kKeyPath[] = L"Software\\PredictiveInput\\ExcludedApps";
-    constexpr wchar_t kSinceKeyPath[] = L"Software\\PredictiveInput\\ExcludedAppsSince";
+    constexpr wchar_t kKeyPath[] = L"Software\\CorrettoreItaliano\\ExcludedApps";
+    constexpr wchar_t kSinceKeyPath[] = L"Software\\CorrettoreItaliano\\ExcludedAppsSince";
 
     // Excluded out of the box: terminals, code
     // editors/IDEs and password managers. Each can be turned back on from
@@ -46,7 +46,7 @@ namespace
 
     // The list as published for the text service (Publish): each exe name
     // NUL-terminated, then an empty one - "code.exe\0conhost.exe\0\0".
-    constexpr wchar_t kPublishedName[] = L"Local\\PredictiveInputExcludedApps";
+    constexpr wchar_t kPublishedName[] = L"Local\\CorrettoreItalianoExcludedApps";
     constexpr size_t kPublishedChars = 16384; // hundreds of names
     struct PublishedList
     {

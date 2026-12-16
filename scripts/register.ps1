@@ -17,6 +17,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+throw "Registration is disabled in this prototype until fork isolation and installation are reviewed."
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {

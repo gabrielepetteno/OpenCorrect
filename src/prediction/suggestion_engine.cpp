@@ -451,6 +451,7 @@ bool SuggestionEngine::Load(const std::wstring &directory, const std::wstring &l
     _shippedShortcuts = LoadShortcutList(directory + language + L"_shortcuts.txt");
     SetShortcuts(_shortcutsOn, UserShortcuts());
     _counts = WordCounts::Shared(directory + language + L"_counts.bin");
+    _knownWords = language == L"it_IT" ? WordCounts::Shared(directory + L"it_IT_known_counts.bin") : nullptr;
     _buildsCompounds = language == L"de_DE";
     // German text borrows English words, and English ones with German
     // endings ("switchen"): the English counts tell those from typos
@@ -1064,8 +1065,30 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
         isAbbreviation = true;
     }
     // Below, both mean: a word the list doesn't have that's left alone.
-    bool isExtraWord = isLearned || isAbbreviation || nameGenitive;
-    bool isExtraAsTyped = isLearnedAsTyped || isAbbreviation || nameGenitive;
+    // Italian inflections absent from the frequency-ranked list are still
+    // valid words. Curated explicit corrections retain priority.
+    bool isKnownWord = _knownWords && _knownWords->CountOf(lowerWord) > 0 && !_contractions.Lookup(lowerWord);
+    if (_knownWords && !isKnownWord && !_contractions.Lookup(lowerWord))
+    {
+        // An attached pronoun often creates a valid form absent from a word
+        // list ("riscrivilo", "capirvi"). Protect it when the stem, or the
+        // infinitive with its final e restored, is a known Italian form.
+        for (std::wstring_view suffix : { L"gli", L"mi", L"ti", L"ci", L"vi", L"si", L"lo", L"la", L"li", L"le", L"ne" })
+        {
+            if (!lowerWord.ends_with(suffix) || lowerWord.size() < suffix.size() + 4)
+                continue;
+            std::wstring stem = lowerWord.substr(0, lowerWord.size() - suffix.size());
+            if (_knownWords->CountOf(stem) > 0 ||
+                ((stem.ends_with(L"ar") || stem.ends_with(L"er") || stem.ends_with(L"ir")) &&
+                    _knownWords->CountOf(stem + L"e") > 0))
+            {
+                isKnownWord = true;
+                break;
+            }
+        }
+    }
+    bool isExtraWord = isLearned || isAbbreviation || nameGenitive || isKnownWord;
+    bool isExtraAsTyped = isLearnedAsTyped || isAbbreviation || nameGenitive || isKnownWord;
 
     // A hand-curated exact-match override (see contraction_map.h) for
     // an apostrophe-less spelling that's itself a valid dictionary

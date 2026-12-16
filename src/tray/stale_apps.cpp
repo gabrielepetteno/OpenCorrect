@@ -14,7 +14,7 @@ namespace
     constexpr wchar_t kTipFileName[] = L"PredictiveInputTIP.dll";
     // CLSID_PredictiveInputTextService (src/tip/guids.h).
     constexpr wchar_t kTipServerKey[] =
-        L"SOFTWARE\\Classes\\CLSID\\{E5007226-A15A-4617-8A76-10D3A5C06A99}\\InprocServer32";
+        L"SOFTWARE\\Classes\\CLSID\\{F61965CB-3F6B-492B-85B0-EE0BE554E452}\\InprocServer32";
 
     // What tells two builds of the DLL apart: the linker's time stamp (or,
     // with /Brepro, a hash of the content), the image size and the checksum.

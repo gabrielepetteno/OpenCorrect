@@ -45,29 +45,16 @@ namespace TrayIcon
         g.SetPixelOffsetMode(PixelOffsetModeHalf);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
 
-        // The logo: a lemon tile with a dark space key, the same on light
-        // and dark taskbars and in the .exe icon. Off: the tile goes gray,
-        // like a key that isn't lit.
+        // A distinct green circle with a white check mark. Gray when disabled.
         (void)style;
-        const Color tileColor = enabled ? Color(255, 0xFF, 0xE1, 0x4D) : Color(255, 0xB4, 0xB4, 0xB4);
-        const Color keyColor = enabled ? Color(255, 0x0F, 0x23, 0x40) : Color(255, 0x55, 0x55, 0x55);
+        const Color tileColor = enabled ? Color(255, 0x00, 0x80, 0x54) : Color(255, 0x77, 0x77, 0x77);
         SolidBrush tile(tileColor);
-        GraphicsPath tilePath;
-        AddRoundedRect(tilePath, 0, 0, static_cast<REAL>(size), static_cast<REAL>(size),
-            static_cast<REAL>(size) * 9.0f / 32.0f);
-        g.FillPath(&tile, &tilePath);
-
-        // Whole pixels, centered: the key stays crisp at 16 pixels.
-        int keyWidth = (std::max)(4, Px(16, size));
-        if ((size - keyWidth) % 2 != 0)
-            ++keyWidth;
-        const int keyHeight = (std::max)(2, Px(5, size));
-        const int keyTop = Px(20, size);
-        SolidBrush key(keyColor);
-        GraphicsPath keyPath;
-        AddRoundedRect(keyPath, static_cast<REAL>((size - keyWidth) / 2), static_cast<REAL>(keyTop),
-            static_cast<REAL>(keyWidth), static_cast<REAL>(keyHeight), static_cast<REAL>(keyHeight) / 2.0f);
-        g.FillPath(&key, &keyPath);
+        g.FillEllipse(&tile, 0, 0, size, size);
+        Pen check(Color(255, 255, 255, 255), static_cast<REAL>(size) / 8.0f);
+        check.SetStartCap(LineCapRound);
+        check.SetEndCap(LineCapRound);
+        g.DrawLine(&check, Px(8, size), Px(16, size), Px(13, size), Px(21, size));
+        g.DrawLine(&check, Px(13, size), Px(21, size), Px(24, size), Px(10, size));
         return bitmap;
     }
 

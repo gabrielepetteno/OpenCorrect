@@ -12,10 +12,10 @@
 
 namespace
 {
-    constexpr wchar_t kFolderName[] = L"PredictiveInput";
+    constexpr wchar_t kFolderName[] = L"CorrettoreItaliano";
     constexpr wchar_t kFileName[] = L"diagnostics.log";
-    constexpr wchar_t kMutexName[] = L"Local\\PredictiveInputDiagnostics";
-    constexpr wchar_t kSettingsKey[] = L"Software\\PredictiveInput";
+    constexpr wchar_t kMutexName[] = L"Local\\CorrettoreItalianoDiagnostics";
+    constexpr wchar_t kSettingsKey[] = L"Software\\CorrettoreItaliano";
     constexpr wchar_t kSettingValue[] = L"Diagnostics";
     // How long a writer waits for the other one; a line is short. If it
     // runs out, the line is dropped rather than blocking typing.

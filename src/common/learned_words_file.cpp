@@ -6,10 +6,10 @@
 
 namespace
 {
-    constexpr wchar_t kFolderName[] = L"PredictiveInput";
+    constexpr wchar_t kFolderName[] = L"CorrettoreItaliano";
     constexpr wchar_t kFileName[] = L"learned_words.txt";
     constexpr wchar_t kShortcutsFileName[] = L"shortcuts.txt";
-    constexpr wchar_t kMutexName[] = L"Local\\PredictiveInputLearnedWords";
+    constexpr wchar_t kMutexName[] = L"Local\\CorrettoreItalianoLearnedWords";
 
     // How long a writer waits for the other one. Appending is one short
     // line and rewriting a small file, so this is generous; if it ever

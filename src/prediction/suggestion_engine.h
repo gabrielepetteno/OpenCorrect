@@ -365,6 +365,7 @@ private:
     // Optional, see WordCounts; shared with every engine of the process that
     // loads the same file (WordCounts::Shared).
     std::shared_ptr<const WordCounts> _counts;
+    std::shared_ptr<const WordCounts> _knownWords;
     // The other language's counts (German: English), see IsOtherLanguageWord.
     std::shared_ptr<const WordCounts> _otherCounts;
     const Dictionary *_otherLanguage = nullptr;

@@ -26,6 +26,7 @@ namespace TrayCommands
     // The app last in the foreground: excluded, or included again.
     constexpr UINT kMenuIdLastApp = 1018;
     constexpr UINT kMenuIdSpanish = 1019;
+    constexpr UINT kMenuIdItalian = 1024;
     // A language the user writes in, ticked or not: kMenuIdWrittenBase +
     // LanguageState::Language.
     constexpr UINT kMenuIdWrittenBase = 1020;

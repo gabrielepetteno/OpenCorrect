@@ -2,7 +2,7 @@
 
 namespace
 {
-    constexpr wchar_t kRegistryKeyPath[] = L"Software\\PredictiveInput";
+    constexpr wchar_t kRegistryKeyPath[] = L"Software\\CorrettoreItaliano";
 
     const wchar_t *ValueName(Shortcuts::Action action)
     {

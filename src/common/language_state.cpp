@@ -8,13 +8,13 @@
 
 namespace
 {
-    constexpr wchar_t kSharedMemoryName[] = L"Local\\PredictiveInputLanguageState";
-    constexpr wchar_t kRegistryKeyPath[] = L"Software\\PredictiveInput";
+    constexpr wchar_t kSharedMemoryName[] = L"Local\\CorrettoreItalianoLanguageState";
+    constexpr wchar_t kRegistryKeyPath[] = L"Software\\CorrettoreItaliano";
     constexpr wchar_t kRegistryValueName[] = L"Language";
     constexpr wchar_t kRegistryEnabledValueName[] = L"Enabled";
     constexpr wchar_t kRegistryShowPopupValueName[] = L"ShowPopup";
     constexpr wchar_t kRunKeyPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    constexpr wchar_t kRunValueName[] = L"PredictiveInputTray";
+    constexpr wchar_t kRunValueName[] = L"CorrettoreItalianoTray";
 
     // Shared-memory layout. Only the tray app ever creates this; kept open
     // for its whole lifetime so the mapping stays alive for TIP instances
@@ -65,7 +65,8 @@ namespace
     LanguageState::Language FromValue(long value)
     {
         return value == 1 ? LanguageState::Language::German
-            : value == 2 ? LanguageState::Language::Spanish : LanguageState::Language::English;
+            : value == 2 ? LanguageState::Language::Spanish
+            : value == 3 ? LanguageState::Language::Italian : LanguageState::Language::English;
     }
 
     LanguageState::Language ReadFromRegistry()
@@ -77,7 +78,8 @@ namespace
         // Nothing chosen yet: Spanish on a Spanish Windows (where it's
         // ticked by default), English otherwise, as always.
         if (status != ERROR_SUCCESS)
-            return SpanishWindows() ? LanguageState::Language::Spanish : LanguageState::Language::English;
+            return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN ? LanguageState::Language::Italian
+                : SpanishWindows() ? LanguageState::Language::Spanish : LanguageState::Language::English;
         return FromValue(static_cast<long>(value));
     }
 
@@ -404,7 +406,8 @@ namespace LanguageState
 
     unsigned LanguagesSetting()
     {
-        unsigned fallback = kEnglishAndGerman | (SpanishWindows() ? Bit(Language::Spanish) : 0u);
+        unsigned fallback = kEnglishAndGerman | (SpanishWindows() ? Bit(Language::Spanish) : 0u)
+            | (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN ? Bit(Language::Italian) : 0u);
         return ValidLanguages(ReadDwordFromRegistry(L"Languages", fallback));
     }
 

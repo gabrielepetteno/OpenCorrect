@@ -143,7 +143,7 @@ namespace
     // How the two lists are sorted, remembered for the next time: newest
     // first or A to Z (the drop-down's two entries, in this order).
     enum class SortOrder : DWORD { Newest = 0, Alphabetical = 1 };
-    constexpr wchar_t kSortKeyPath[] = L"Software\\PredictiveInput";
+    constexpr wchar_t kSortKeyPath[] = L"Software\\CorrettoreItaliano";
     constexpr wchar_t kSortAppsValue[] = L"SortExcludedApps";
     constexpr wchar_t kSortWordsValue[] = L"SortLearnedWords";
 
@@ -199,7 +199,7 @@ namespace
     // other than one modifier came (no tap then).
     UINT g_recordModifier = 0;
     bool g_recordOnlyModifier = false;
-    const wchar_t kKeyFieldClass[] = L"TapCorrectKeyField";
+    const wchar_t kKeyFieldClass[] = L"CorrettoreItalianoKeyField";
     LRESULT CALLBACK KeyFieldProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
     // Opened for SaveScreenshots: off screen, never activated.
@@ -433,8 +433,8 @@ namespace
         g_keysReset = Button(kKeys, kIdKeysReset, Pick(L"Restore the defaults", L"Standard wiederherstellen"));
 
         // Excluded apps
-        g_appsNote = Label(kApps, Pick(L"TapCorrect does nothing in checked apps. The list shows the apps open now and "
-            L"those already excluded.", L"In abgehakten Apps macht TapCorrect nichts. Die Liste zeigt die offenen Apps "
+        g_appsNote = Label(kApps, Pick(L"Correttore Italiano does nothing in checked apps. The list shows the apps open now and "
+            L"those already excluded.", L"In abgehakten Apps macht Correttore Italiano nichts. Die Liste zeigt die offenen Apps "
             L"und die schon ausgeschlossenen."), true);
         g_apps = Add(kApps, WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
             WS_TABSTOP | WS_BORDER, kIdApps);
@@ -1400,13 +1400,15 @@ namespace
                 {
                     LanguageState::Language language = g_languageChoices[index];
                     Send(language == LanguageState::Language::German ? kMenuIdGerman
-                        : language == LanguageState::Language::Spanish ? kMenuIdSpanish : kMenuIdEnglish);
+                        : language == LanguageState::Language::Spanish ? kMenuIdSpanish
+                        : language == LanguageState::Language::Italian ? kMenuIdItalian : kMenuIdEnglish);
                 }
             }
             break;
         case kIdWrittenBase:
         case kIdWrittenBase + 1:
         case kIdWrittenBase + 2:
+        case kIdWrittenBase + 3:
             Send(kMenuIdWrittenBase + static_cast<UINT>(g_writtenOrder[id - kIdWrittenBase]));
             FillShortcuts();
             break;
@@ -1657,9 +1659,9 @@ namespace SettingsWindow
             windowClass.cbSize = sizeof(windowClass);
             windowClass.lpfnWndProc = WindowProc;
             windowClass.hInstance = instance;
-            windowClass.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
+            windowClass.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
             windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-            windowClass.lpszClassName = L"TapCorrectSettings";
+            windowClass.lpszClassName = L"CorrettoreItalianoSettings";
             RegisterClassExW(&windowClass);
             WNDCLASSEXW fieldClass{};
             fieldClass.cbSize = sizeof(fieldClass);
@@ -1698,7 +1700,7 @@ namespace SettingsWindow
             y = info.rcMonitor.top;
         }
         std::wstring title = std::wstring(Product::kDisplayName) + L" " + Pick(L"settings", L"Einstellungen");
-        g_window = CreateWindowExW(WS_EX_CONTROLPARENT, L"TapCorrectSettings", title.c_str(), style, x, y, width, height,
+        g_window = CreateWindowExW(WS_EX_CONTROLPARENT, L"CorrettoreItalianoSettings", title.c_str(), style, x, y, width, height,
             nullptr, nullptr, instance, nullptr);
         if (g_window == nullptr)
             return;

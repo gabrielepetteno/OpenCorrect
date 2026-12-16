@@ -1,4 +1,19 @@
-# TapCorrect
+# Correttore Italiano — experimental development
+
+This is an experimental fork of [TapCorrect](https://github.com/tapcorrect/TapCorrect)
+by Arthur Engelmann. It adds preliminary Italian language support. It is not
+ready for installation: inherited installation and registration scripts are
+disabled while the fork's identity, automatic updates, quality and Windows
+integration are reviewed. Do not register a DLL from a writable development
+directory. See [the prototype notes](docs/ITALIAN-PROTOTYPE.md) for measured
+limitations and data sources.
+
+The upstream documentation retained below describes **the original project**;
+its downloads and screenshots do not represent this experimental fork. No
+Italian release or installer is available yet. Code remains GPL-3.0; word-list
+licences and attribution are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Original project documentation: TapCorrect
 
 **You know it from your phone. Now on your PC.**
 

@@ -20,7 +20,7 @@
 namespace
 {
     constexpr char kCurrentVersion[] = PI_VERSION;
-    constexpr wchar_t kSettingsKey[] = L"Software\\PredictiveInput";
+    constexpr wchar_t kSettingsKey[] = L"Software\\CorrettoreItaliano";
     constexpr wchar_t kCheckValue[] = L"CheckForUpdates";
     constexpr DWORD kFirstCheckDelayMs = 60 * 1000;
     // Every few hours, not once a day: a tray that runs for days found a
@@ -38,7 +38,7 @@ namespace
     // How long the update task waits for the installer.
     constexpr DWORD kInstallerTimeoutMs = 20 * 60 * 1000;
     constexpr wchar_t kUninstallKey[] =
-        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{36ABD995-0287-4300-A3EF-2D60D7EECFA9}_is1";
+        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{F26B229F-268D-4D13-8F6B-113BB912852D}_is1";
     // What the update task did last, readable by every user (HKLM).
     constexpr wchar_t kMachineKey[] = L"SOFTWARE\\PredictiveInput";
     constexpr wchar_t kLastUpdateValue[] = L"LastUpdate";
@@ -220,11 +220,13 @@ namespace
 
 bool Updater::IsAvailableInThisBuild()
 {
-    return kCurrentVersion[0] != '\0';
+    return Product::kUpdateManifestUrl[0] != L'\0' && kCurrentVersion[0] != '\0';
 }
 
 std::wstring Updater::DescribeManifest()
 {
+    if (!IsAvailableInThisBuild())
+        return L"disabled";
     std::string text;
     if (!Fetch(Product::kUpdateManifestUrl, kMaxManifestBytes, text))
         return L"unreachable";
