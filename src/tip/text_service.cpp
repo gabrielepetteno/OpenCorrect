@@ -553,8 +553,8 @@ void TextService::NoticeFinishedWord(std::wstring_view textBeforeCaret, const Su
     }
     // For the next refresh: Space won't change this word, and no list
     // knows it.
-    _lastWordAtCaret = suggestions.word;
-    _lastWordCounts = !suggestions.word.empty() && !suggestions.middleIsActive && engine.IsUnknownWord(suggestions.word);
+    _lastWordAtCaret = suggestions.phrase ? std::wstring{} : suggestions.word;
+    _lastWordCounts = !suggestions.phrase && !suggestions.word.empty() && !suggestions.middleIsActive && engine.IsUnknownWord(suggestions.word);
 
     // Finished: the word from the last refresh, exactly, with one space or
     // punctuation character typed after it.
@@ -1227,7 +1227,8 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
     // Password fields and other non-prose fields (see IsProseField): checked
     // before any text is read, and treated exactly like the feature being
     // off - nothing shown, no key intercepted.
-    bool proseField = pic == nullptr || IsProseField(pic, ec);
+    _writing.Refresh(_italian);
+    bool proseField = !_italian.WritingOff() && (pic == nullptr || IsProseField(pic, ec));
     if (proseField != _inProseField)
     {
         _inProseField = proseField;
@@ -1358,7 +1359,9 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         // Not typed - pasted, or more letters at once than keys typed: left
         // alone like a word Esc dismissed (suggestions apply only while
         // single letters are typed).
-        bool untyped = ArrivedUntyped(suggestions.word);
+        // A phrase expands the edit range, not the number of characters just typed.
+        bool untyped = ArrivedUntyped(suggestions.phrase ?
+            at.before.substr(FindWordStart(at.before)) : suggestions.word);
         if ((_pasting || untyped) && !suggestions.word.empty())
             _dismissedWord = suggestions.word;
         bool dismissed = FollowDismissedWord(suggestions);
@@ -1422,6 +1425,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         wordRange = nullptr;
         _middleSuggestion = suggestions.middle;
         _middleIsAutocorrect = suggestions.middleIsActive;
+        _phrase = suggestions.phrase;
         _rightSuggestion = suggestions.right;
         _learnIfKept = suggestions.learnIfKept;
         _middleOnlyAddsLetters = suggestions.middleOnlyAddsLetters;
@@ -1517,7 +1521,7 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     if (italian) _memory.Refresh();
     if (!italian || !LanguageState::MobileCompletion())
         _memory.sequence = {};
-    else if (_memory.Learning() && wordAtCaretTyped && LanguageState::IsPopupVisible())
+    else if (!out.suggestions.phrase && _memory.Learning() && wordAtCaretTyped && LanguageState::IsPopupVisible())
         _memory.Personalize(_italian, out.before, out.suggestions);
 
     if (detect)
@@ -1533,7 +1537,13 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     // beforeRange spans [caret - kContextWindow, caret); narrow its start to
     // exactly the word boundary - in the same edit session the text was
     // read in, so the two can't disagree.
-    beforeRange->ShiftStart(ec, static_cast<LONG>(out.suggestions.wordStart), &shifted, nullptr);
+    auto skip = static_cast<LONG>(out.suggestions.wordStart);
+    if (FAILED(beforeRange->ShiftStart(ec, skip, &shifted, nullptr)) || shifted != skip)
+    {
+        beforeRange->Release();
+        out.suggestions = {};
+        return false;
+    }
     out.wordRange = beforeRange;
     return true;
 }
@@ -1896,6 +1906,7 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                 // The undo record (an immediate Esc reverts it).
                 self->_lastCorrection.active = true;
                 self->_lastCorrection.italian = italian;
+                if (italian) self->_writing.Record(false);
                 self->_lastCorrection.original = word;
                 self->_lastCorrection.replacement = chosen + trailing;
                 self->_lastCorrection.typedKey = keyPasses ? trailing : 0;
@@ -2115,7 +2126,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
     // Accepting an autocorrect-sourced middle suggestion needs an undo
     // record (immediate Esc reverts it); accepting a real completion
     // or the literal typed word doesn't get that treatment.
-    bool isCorrection = (index == 1 && _middleIsAutocorrect);
+    bool isCorrection = (index == 1 && (_middleIsAutocorrect || _phrase));
     std::wstring original = _currentWord;
     bool learnIfKept = _middleIsAutocorrect && _learnIfKept;
     // A click on the typed word, "keep what I typed", teaches it (the second
@@ -2124,7 +2135,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
     // restored - finishing that teaches it already.
     const SuggestionEngine &engine = EngineFor(_typingLanguage);
     bool restored = _keptWord.active && _keptWord.word == original;
-    bool learnNow = index == 0 && !restored && (learnIfKept || engine.IsUnknownWord(original));
+    bool learnNow = !_phrase && index == 0 && !restored && (learnIfKept || engine.IsUnknownWord(original));
     // For the diagnostics file: a click on the typed word keeps it against
     // whatever the middle offered.
     const wchar_t *event = index == 0 ? L"keep" : index == 2 ? L"right" :
@@ -2148,13 +2159,13 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
     // The word by its text right before the caret, as a key would find it
     // (the range from the last refresh may have drifted); that range if
     // the text isn't there.
-    steps->before = [self, original, stored](TfEditCookie ec, StepwiseReplace &st)
+    steps->before = [self, original, stored, phrase = _phrase](TfEditCookie ec, StepwiseReplace &st)
     {
         if (self->_focusedContext != st.pic.get() || !self->KeysAreOurs() ||
             !IsProseField(st.pic.get(), ec)) return;
         if (auto range = RangeBeforeCaret(ec, st.pic.get(), original))
             st.range = TakeRef(range);
-        else
+        else if (!phrase)
             st.range = stored;
     };
     steps->done = [self, replacement, original, isCorrection, learnIfKept, event, why, offered, how, italian = _typingLanguage == LanguageDetector::Language::Italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
@@ -2166,6 +2177,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
         {
             self->_lastCorrection.active = true;
             self->_lastCorrection.italian = italian;
+            if (italian) self->_writing.Record(false);
             self->_lastCorrection.original = original;
             self->_lastCorrection.replacement = replacement;
             self->_lastCorrection.typedKey = 0;
@@ -2222,11 +2234,12 @@ bool TextService::RevertLastCorrection()
     // must not teach the profile that the correction was rejected.
     uint64_t rejection = _lastCorrection.italian && written.size() > 1 ?
         TypingMemory::Key(TypingMemory::Kind::Undo, original, std::wstring_view(written).substr(0, written.size()-1)) : 0;
-    steps->done = [self = HoldRef(this), rejection](TfEditCookie ec, StepwiseReplace &st, bool ok)
+    steps->done = [self = HoldRef(this), rejection, italian = _lastCorrection.italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
     {
         if (!ok) return;
         PlaceCaretAfter(ec, st.pic.get(), st.range.get());
         self->_memory.Record(rejection);
+        if (italian) self->_writing.Record(true);
     };
 
     Logging::Debug(L"Autocorrect reverted -> [" + Logging::Text(original) + L"]");

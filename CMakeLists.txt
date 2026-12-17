@@ -23,7 +23,7 @@ add_compile_definitions(
 )
 
 if(MSVC)
-    add_compile_options(/W4 /permissive-)
+    add_compile_options(/W4 /permissive- /utf-8)
 endif()
 
 # The diagnostics build (common/diagnostics.h): the tray's "Diagnostics"
@@ -60,6 +60,7 @@ add_custom_target(CopyResources ALL
         ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/dictionaries
 )
 
+enable_testing()
 add_subdirectory(tests)
 
 # predictor_bench reads the dictionaries from bin\dictionaries too: without

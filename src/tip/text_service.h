@@ -1,4 +1,5 @@
 #pragma once
+#include "../common/writing_settings.h"
 
 #include <msctf.h>
 #include <commctrl.h>
@@ -341,6 +342,7 @@ private:
     // re-derive it.
     std::wstring _middleSuggestion;
     bool _middleIsAutocorrect = false;
+    bool _phrase = false;
     std::wstring _rightSuggestion;
 
     // English, German and Spanish are complete, parallel sets of
@@ -358,6 +360,7 @@ private:
     SuggestionEngine _spanish;
     bool _spanishLoaded = false;
     TypingMemory::Session _memory;
+    WritingSettings::Session _writing;
     SuggestionEngine _italian;
     bool _italianLoaded = false;
     // Which of them the text before the caret is written in - the tray's

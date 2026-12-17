@@ -1,4 +1,5 @@
 #include "casing.h"
+#include "writing.h"
 #include "suggestion_engine.h"
 #include "utf8.h"
 
@@ -388,7 +389,7 @@ std::optional<Autocorrector::Suggestion> SuggestionEngine::SuggestCorrection(con
 // Only offer continuations after a space. Unlisted contexts leave the bar empty.
 std::vector<std::wstring> SuggestionEngine::NextItalian(std::wstring_view before) const
 {
-    if (!_knownWords || before.size()<2 || before.back()!=L' ') return {};
+    if (WritingOff() || !_knownWords || before.size()<2 || before.back()!=L' ') return {};
     before.remove_suffix(1);
     auto pos = before.find_last_of(L" \t\r\n");
     auto w = ToLower(std::wstring(before.substr(pos == before.npos ? 0 : pos + 1)));
@@ -1062,9 +1063,14 @@ std::optional<std::wstring> SuggestionEngine::SuggestCapitalization(const std::w
 Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool atDocumentStart, bool mobile) const
 {
     Suggestions result;
+    if (WritingOff()) return result;
     result.wordStart = FindWordStart(textBeforeCaret);
     if (result.wordStart >= textBeforeCaret.size())
+    {
+        if (_knownWords && textBeforeCaret.size()>=3 && textBeforeCaret[textBeforeCaret.size()-2]==L' ')
+            Writing::Refine(textBeforeCaret, atDocumentStart, result, _writing);
         return result;
+    }
     result.word.assign(textBeforeCaret.substr(result.wordStart));
     // A digit anywhere: nothing to correct or complete, so no popup and Space
     // leaves it alone, as after Esc. The same with "3D" or
@@ -1107,6 +1113,7 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
 
     const Dictionary &dictionary = _predictor.GetDictionary();
     std::wstring lowerWord = ToLower(word);
+    if (_writing.Protected(lowerWord)) return result;
     bool isCommonEnough = dictionary.FrequencyOf(lowerWord) >= kCommonWordFrequencyThreshold;
     // All capitals ("JETZT", at least two letters): the typist is shouting on
     // purpose, so everything on offer is too (see the end).
@@ -1843,6 +1850,8 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
         std::replace(middle.begin(), middle.end(), L'\'', kTypographicApostrophe);
         std::replace(right.begin(), right.end(), L'\'', kTypographicApostrophe);
     }
+    if (_knownWords && !contraction && !isLearnedAsTyped && !nameGenitive)
+        Writing::Refine(textBeforeCaret, atDocumentStart, result, _writing);
     return result;
 }
 

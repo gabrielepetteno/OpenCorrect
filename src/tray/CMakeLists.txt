@@ -1,6 +1,9 @@
 add_executable(PredictiveInputTray WIN32
     main.cpp
     osd.h
+    writing_window.h
+    writing_window.cpp
+    writing_window.rc
     settings_window.h
     settings_window.cpp
     tray_commands.h

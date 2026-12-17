@@ -245,12 +245,13 @@ class Start : Window
         undo = text; undoPos = pos; changed = text.Remove(pos - prefix.Length, prefix.Length).Insert(pos - prefix.Length, val + end);
         editor.Text = changed; editor.CaretIndex = pos - prefix.Length + val.Length + end.Length; editor.Focus();
     }
-    void HandleKey(object sender, KeyEventArgs e)
+    void HandleKey(object sender, KeyEventArgs e) => ProcessKey(e, Keyboard.Modifiers);
+    void ProcessKey(KeyEventArgs e, ModifierKeys modifiers)
     {
         bool afterAcceptance = changed != null && undo != null && changed == editor.Text &&
             editor.CaretIndex == undoPos + changed.Length - undo.Length;
         if (e.Key != Key.Escape) changed = null;
-        if (!enabled || editor.SelectionLength > 0 || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (!enabled || editor.SelectionLength > 0 || modifiers != ModifierKeys.None) return;
         if (e.Key == Key.Escape)
         {
             if (afterAcceptance && undo != null) { editor.Text = undo; editor.CaretIndex = undoPos; }
@@ -259,7 +260,7 @@ class Start : Window
         }
         if (e.Key == Key.Space && current[3] == "1") { Accept(1); e.Handled = true; return; }
         if (e.Key == Key.Tab && visible && current[1].Length > 0) { Accept(1); e.Handled = true; return; }
-        if ((e.Key == Key.OemPeriod || e.Key == Key.OemComma) && Keyboard.Modifiers == ModifierKeys.None)
+        if (e.Key == Key.OemPeriod || e.Key == Key.OemComma)
         {
             var mark = e.Key == Key.OemPeriod ? "." : ",";
             int mask = mark == "." ? 1 : 2;
@@ -396,14 +397,16 @@ class Start : Window
             if (editor.Text != "buona giornata ") throw new Exception("Parola successiva");
             editor.Text = "voglio anch"; editor.CaretIndex = editor.Text.Length; Accept(1);
             if (editor.Text != "voglio anche ") throw new Exception("Completamento");
-            bool SendKey(Key key)
+            bool SendKey(Key key, ModifierKeys modifiers = ModifierKeys.None)
             {
                 var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(editor), 0, key);
                 e.RoutedEvent = Keyboard.PreviewKeyDownEvent;
-                HandleKey(editor, e);
+                // Synthetic key events must not inherit physical modifiers from the desktop.
+                ProcessKey(e, modifiers);
                 return e.Handled;
             }
             if (!SendKey(Key.Escape) || editor.Text != "voglio anch") throw new Exception("Ripristino con Esc");
+            if (SendKey(Key.Space, ModifierKeys.Control) || editor.Text != "voglio anch") throw new Exception("Ctrl+Spazio");
             if (!SendKey(Key.Space) || editor.Text != "voglio anche ") throw new Exception("Spazio");
             if (!SendKey(Key.OemPeriod) || editor.Text != "voglio anche.") throw new Exception("Punto dopo Spazio");
             editor.Text = "voglio anch"; editor.CaretIndex = editor.Text.Length;
@@ -420,9 +423,19 @@ class Start : Window
             if (current[3] == "1") throw new Exception("Completamento disattivato");
             mobile = true; Refresh();
             if (current.Length < 5 || current[4] != "0") throw new Exception("Punteggiatura su prefisso mobile");
+            editor.Text = "Io o fatto"; editor.CaretIndex = editor.Text.Length;
+            if (current[1] != "Io ho fatto" || SendKey(Key.Space)) throw new Exception("Frase facoltativa");
+            Accept(1);
+            if (editor.Text != "Io ho fatto " || !SendKey(Key.Escape) || editor.Text != "Io o fatto")
+                throw new Exception("Ripristino della frase");
+            editor.Text = "Qual'è"; editor.CaretIndex = editor.Text.Length;
+            if (!SendKey(Key.Space) || editor.Text != "Qual è " || !SendKey(Key.Escape) || editor.Text != "Qual'è")
+                throw new Exception("Correzione estesa");
+            editor.Text = "Come stai ?"; editor.CaretIndex = editor.Text.Length;
+            if (current[1] != "stai?") throw new Exception("Spazio prima della punteggiatura");
             editor.Text = "scrivo perche"; editor.CaretIndex = editor.Text.Length;
             if (current[1] != "perché" || current[4] != "3") throw new Exception("Accento e punteggiatura");
-            File.WriteAllText("esito.txt", "OK: 7 pagine, 3 temi, completamento, parola successiva, barra nascosta, accenti, punteggiatura, Esc, Spazio, Backspace e selezione");
+            File.WriteAllText("esito.txt", "OK: 7 pagine, 3 temi, completamento, parola successiva, barra nascosta, accenti, punteggiatura, Esc, Spazio, Backspace, selezione e correzioni di frase");
         }
         catch (Exception e) { Environment.ExitCode = 1; File.WriteAllText("esito.txt", e.ToString()); }
         Close();

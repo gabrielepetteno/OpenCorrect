@@ -2,14 +2,15 @@
   <PropertyGroup>
     <ApplicationIcon>../../resources/icons/PredictiveInput.ico</ApplicationIcon>
     <OutputType>WinExe</OutputType>
-    <Version>2.0.0-preview</Version>
+    <Version>2.0.0-preview.4</Version>
+    <GlassEnginePath Condition="'$(GlassEnginePath)' == ''">../../build/bin/GlassEngine.dll</GlassEnginePath>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <AssemblyName>OpenCorrect.Settings</AssemblyName>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="../../build/bin/GlassEngine.dll" Link="GlassEngine.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(GlassEnginePath)" Link="GlassEngine.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../resources/dictionaries/*" Link="dictionaries/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

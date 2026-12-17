@@ -20,6 +20,7 @@
 #include "open_apps.h"
 #include "osd.h"
 #include "settings_window.h"
+#include "writing_window.h"
 #include "stale_apps.h"
 #include "tray_commands.h"
 #include "tray_icon.h"
@@ -587,6 +588,8 @@ namespace
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, kMenuIdSettings, Pick(L"Settings...", L"Einstellungen...", L"Impostazioni\u2026"));
+        AppendMenuW(menu, MF_STRING, kMenuIdWriting, Pick(L"Italian writing...", L"Italienische Schreibhilfe...", L"Scrittura italiana\u2026"));
+        AppendMenuW(menu, MF_STRING, kMenuIdReview, Pick(L"Review Italian text...", L"Italienischen Text prüfen...", L"Revisione del testo\u2026"));
         AppendMenuW(menu, MF_STRING, kMenuIdGuide, Pick(L"Quick guide", L"Kurzanleitung", L"Guida rapida"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, VersionText().c_str());
@@ -727,6 +730,12 @@ namespace
                 break;
             case kMenuIdAutoDetect:
                 LanguageState::WriteAutoDetect(!LanguageState::IsAutoDetectSetting());
+                break;
+            case kMenuIdReview:
+                WritingWindow::ShowReview(g_instance);
+                break;
+            case kMenuIdWriting:
+                WritingWindow::Show(g_instance);
                 break;
             case kMenuIdSettings:
                 ShowSettings(hwnd);
@@ -1014,7 +1023,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0))
     {
-        if (SettingsWindow::HandleDialogMessage(&msg))
+        if (WritingWindow::HandleDialogMessage(&msg) || SettingsWindow::HandleDialogMessage(&msg))
             continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);

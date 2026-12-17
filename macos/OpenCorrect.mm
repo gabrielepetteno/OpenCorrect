@@ -10,8 +10,37 @@ static SuggestionEngine engine;
 static NSUserDefaults *prefs;
 static TypingMemory::Profile profile;
 static NSUInteger generation;
+static NSString *configuredApp;
+
+static std::wstring units(NSString *value) {
+    std::wstring result;
+    result.reserve(value.length);
+    for (NSUInteger i=0; i<value.length; ++i) result.push_back([value characterAtIndex:i]);
+    return result;
+}
+
+// Cache the explicitly saved rules only. Read the host identifier, never
+// the document name or URL, and invalidate stale offers on a host change.
+static bool writingEnabled(id client) {
+    NSString *app = [client respondsToSelector:@selector(bundleIdentifier)] ?
+        [(id)client bundleIdentifier] : nil;
+    if (![app isKindOfClass:NSString.class] || app.length > 255) app = @"";
+    if (![configuredApp isEqualToString:app]) {
+        ++generation;
+        configuredApp = [app copy];
+        NSString *config = [prefs stringForKey:@"WritingConfig"] ?: @"";
+        Writing::Options options;
+        if (config.length > 4096 || !Writing::Parse(units(config),units(app),options)) {
+            options = {};
+            options.mode = Writing::Mode::Off;
+        }
+        engine.SetWriting(options);
+    }
+    return !engine.WritingOff();
+}
 
 static void configure() {
+    configuredApp = nil;
     ++generation;
     [prefs registerDefaults:@{@"Enabled":@YES, @"Bar":@YES, @"Mobile":@YES, @"Personal":@NO}];
     profile = {};
@@ -34,6 +63,7 @@ static NSString *nativeString(const std::wstring &s) {
 
 static bool allowed(id client) {
     if (!client || IsSecureEventInputEnabled() || ![prefs boolForKey:@"Enabled"]) return false;
+    if (!writingEnabled(client)) return false;
     if ([client respondsToSelector:@selector(hasMarkedText)] && [client hasMarkedText]) return false;
     return [(id<IMKTextInput>)client markedRange].length == 0;
 }
@@ -90,6 +120,11 @@ static bool snapshot(id<IMKTextInput> client, std::wstring &text, NSUInteger &po
     std::wstring actual;
     if (!snapshot(client,actual,cursor) || cursor != pos-e.remove+value.length || !actual.ends_with(text))
         return YES;
+    if ([prefs boolForKey:@"WritingStats"] && (e.reverted || !e.original.empty())) {
+        NSString *key = e.reverted ? @"Reverted" : @"Accepted";
+        NSInteger previous = [prefs integerForKey:key];
+        if (previous < NSIntegerMax) [prefs setInteger:previous+1 forKey:key];
+    }
     if (e.learn && [prefs boolForKey:@"Personal"]) {
         profile.Add(e.learn);
         [prefs setObject:[NSData dataWithBytes:profile.entries.data() length:sizeof(profile.entries)]
@@ -118,7 +153,7 @@ static bool snapshot(id<IMKTextInput> client, std::wstring &text, NSUInteger &po
 - (BOOL)choose:(NSUInteger)i client:(id)client {
     std::wstring text;
     NSUInteger pos;
-    if (revision != generation || !snapshot(client,text,pos) || !state.matches(text,pos)) {
+    if (!snapshot(client,text,pos) || revision != generation || !state.matches(text,pos)) {
         state = {};
         return NO;
     }
@@ -127,8 +162,56 @@ static bool snapshot(id<IMKTextInput> client, std::wstring &text, NSUInteger &po
 }
 @end
 
-@interface OCPreferences : NSObject
+// Plain local editors. No spelling provider, smart substitutions or
+// automatic services should change the user's rules or review input.
+static NSTextView *localEditor(NSView *parent, NSRect bounds, BOOL editable) {
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:bounds];
+    scroll.hasVerticalScroller = YES;
+    scroll.borderType = NSBezelBorder;
+    NSSize size = scroll.contentSize;
+    NSTextView *view = [[NSTextView alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)];
+    view.verticallyResizable = YES;
+    view.horizontallyResizable = NO;
+    view.autoresizingMask = NSViewWidthSizable;
+    view.textContainer.widthTracksTextView = YES;
+    view.textContainerInset = NSMakeSize(6,6);
+    view.richText = NO;
+    view.allowsUndo = NO;
+    view.importsGraphics = NO;
+    view.automaticTextReplacementEnabled = NO;
+    view.automaticQuoteSubstitutionEnabled = NO;
+    view.automaticDashSubstitutionEnabled = NO;
+    view.automaticSpellingCorrectionEnabled = NO;
+    view.continuousSpellCheckingEnabled = NO;
+    view.automaticTextCompletionEnabled = NO;
+    view.writingToolsBehavior = NSWritingToolsBehaviorNone;
+    view.editable = editable;
+    view.font = [NSFont systemFontOfSize:14];
+    scroll.documentView = view;
+    [parent addSubview:scroll];
+    return view;
+}
+
+static NSPanel *localPanel(NSString *title) {
+    NSPanel *window = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,580,510)
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+        backing:NSBackingStoreBuffered defer:NO];
+    window.title = title;
+    window.releasedWhenClosed = NO;
+    window.hidesOnDeactivate = NO;
+    [window center];
+    return window;
+}
+
+@interface OCPreferences : NSObject <NSWindowDelegate>
 @property(strong) NSPanel *panel;
+@property(strong) NSPanel *writing;
+@property(strong) NSTextView *config;
+@property(strong) NSTextField *status;
+@property(strong) NSTextField *counts;
+@property(strong) NSPanel *review;
+@property(strong) NSTextView *draft;
+@property(strong) NSTextView *report;
 @end
 
 @implementation OCPreferences
@@ -146,9 +229,100 @@ static bool snapshot(id<IMKTextInput> client, std::wstring &text, NSUInteger &po
         if (result == NSAlertSecondButtonReturn) resetMemory();
     }];
 }
+- (void)refreshCounts {
+    _counts.stringValue = [NSString stringWithFormat:@"Correzioni applicate %ld · Annullate %ld",
+        (long)[prefs integerForKey:@"Accepted"], (long)[prefs integerForKey:@"Reverted"]];
+}
+- (void)zeroCounts:(id)sender {
+    [prefs removeObjectForKey:@"Accepted"];
+    [prefs removeObjectForKey:@"Reverted"];
+    [self refreshCounts];
+}
+- (void)saveWriting:(id)sender {
+    Writing::Options options;
+    NSString *config = _config.string;
+    if (config.length > 4096 || !Writing::Parse(units(config),L"",options)) {
+        _status.stringValue = @"Verifica le regole e il limite di 4096 caratteri.";
+        return;
+    }
+    [prefs setObject:config forKey:@"WritingConfig"];
+    configure();
+    _status.stringValue = @"Regole salvate su questo Mac.";
+}
+- (void)editWriting:(id)sender {
+    if (!_writing) {
+        _writing = localPanel(@"Regole e statistiche");
+        NSView *body = _writing.contentView;
+        NSTextView *guide = localEditor(body,NSMakeRect(20,370,540,120),NO);
+        guide.string = [nativeString(Writing::Help()) stringByAppendingString:
+            @"\nSu Mac usa l’identificativo dell’app, ad esempio @com.apple.mail=professionale"];
+        _config = localEditor(body,NSMakeRect(20,166,540,192),YES);
+        _config.string = [prefs stringForKey:@"WritingConfig"] ?: @"";
+        [_config setAccessibilityLabel:@"Regole di scrittura"];
+        _status = [NSTextField labelWithString:@""];
+        _status.frame = NSMakeRect(20,128,400,24);
+        [body addSubview:_status];
+        NSButton *save = [NSButton buttonWithTitle:@"Salva regole" target:self action:@selector(saveWriting:)];
+        save.frame = NSMakeRect(424,122,140,34);
+        [body addSubview:save];
+        NSButton *stats = [NSButton checkboxWithTitle:@"Conta sul Mac le correzioni applicate e annullate"
+            target:self action:@selector(toggle:)];
+        stats.identifier = @"WritingStats";
+        stats.state = [prefs boolForKey:stats.identifier] ? NSControlStateValueOn : NSControlStateValueOff;
+        stats.frame = NSMakeRect(20,74,540,26);
+        [body addSubview:stats];
+        _counts = [NSTextField labelWithString:@""];
+        _counts.frame = NSMakeRect(20,25,368,22);
+        [body addSubview:_counts];
+        NSButton *clear = [NSButton buttonWithTitle:@"Azzera contatori" target:self action:@selector(zeroCounts:)];
+        clear.frame = NSMakeRect(396,20,168,34);
+        [body addSubview:clear];
+    }
+    [self refreshCounts];
+    [_writing makeKeyAndOrderFront:nil];
+}
+- (void)analyze:(id)sender {
+    NSString *input = _draft.string;
+    if (input.length > 16000) {
+        _report.string = @"Inserisci al massimo 16.000 caratteri.";
+        return;
+    }
+    _report.string = nativeString(Writing::Review(units(input))) ?: @"";
+    [_report scrollRangeToVisible:NSMakeRange(0,0)];
+}
+- (void)clearReview:(id)sender {
+    _draft.string = @"";
+    _report.string = @"";
+}
+- (void)windowWillClose:(NSNotification *)event {
+    if (event.object == _review) [self clearReview:nil];
+}
+- (void)openReview:(id)sender {
+    if (!_review) {
+        _review = localPanel(@"Revisione del testo");
+        _review.delegate = self;
+        NSView *body = _review.contentView;
+        NSTextField *hint = [NSTextField labelWithString:
+            @"Scrivi o incolla fino a 16.000 caratteri. Chiudendo la finestra il testo si cancella."];
+        hint.frame = NSMakeRect(20,468,540,24);
+        [body addSubview:hint];
+        _draft = localEditor(body,NSMakeRect(20,290,540,170),YES);
+        [_draft setAccessibilityLabel:@"Testo da rivedere"];
+        _report = localEditor(body,NSMakeRect(20,20,540,210),NO);
+        [_report setAccessibilityLabel:@"Risultato della revisione"];
+        NSButton *start = [NSButton buttonWithTitle:@"Analizza" target:self action:@selector(analyze:)];
+        start.frame = NSMakeRect(432,242,132,34);
+        [body addSubview:start];
+        NSButton *clear = [NSButton buttonWithTitle:@"Svuota" target:self action:@selector(clearReview:)];
+        clear.frame = NSMakeRect(16,242,104,34);
+        [body addSubview:clear];
+    }
+    [_review makeKeyAndOrderFront:nil];
+    [_review makeFirstResponder:_draft];
+}
 - (void)open {
     if (!_panel) {
-        _panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,410,342)
+        _panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,460,440)
             styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
             backing:NSBackingStoreBuffered defer:NO];
         _panel.title = @"OpenCorrect";
@@ -181,6 +355,8 @@ static bool snapshot(id<IMKTextInput> client, std::wstring &text, NSUInteger &po
         [hint.widthAnchor constraintEqualToConstant:354].active = YES;
         [stack addArrangedSubview:hint];
         [stack addArrangedSubview:[NSButton buttonWithTitle:@"Azzera memoria…" target:self action:@selector(reset:)]];
+        [stack addArrangedSubview:[NSButton buttonWithTitle:@"Regole e statistiche…" target:self action:@selector(editWriting:)]];
+        [stack addArrangedSubview:[NSButton buttonWithTitle:@"Revisione del testo…" target:self action:@selector(openReview:)]];
         [_panel center];
     }
     [NSApp activate];
@@ -311,6 +487,7 @@ static OCPreferences *settings;
     BOOL handled = NO;
     @try {
         if (event.type != NSEventTypeKeyDown || [NSApp.keyWindow isEqual:settings.panel] ||
+            [NSApp.keyWindow isEqual:settings.writing] || [NSApp.keyWindow isEqual:settings.review] ||
             (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl |
                                     NSEventModifierFlagOption | NSEventModifierFlagFunction)) ||
             IsSecureEventInputEnabled() || event.characters.length != 1) {

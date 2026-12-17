@@ -13,6 +13,7 @@ namespace MacTyping
         std::wstring insert;
         uint64_t learn = 0;
         std::wstring original{};
+        bool reverted = false;
     };
 
     class Session {
@@ -33,7 +34,7 @@ namespace MacTyping
         void update(const SuggestionEngine &engine, const TypingMemory::Profile &profile,
                     std::wstring text, size_t position, bool mobile) {
             *this = {};
-            if (text.empty() || text.size() > position) return;
+            if (engine.WritingOff() || text.empty() || text.size() > position) return;
             before = std::move(text);
             caret = position;
             offer = engine.Suggest(before, caret == before.size(), mobile);
@@ -66,7 +67,7 @@ namespace MacTyping
             if (edit.original.empty() || !before.ends_with(edit.insert)) return;
             auto replacement = edit.insert.substr(0, edit.insert.size()-1);
             undo = {edit.insert.size(), edit.original,
-                    TypingMemory::Key(TypingMemory::Kind::Undo, edit.original, replacement)};
+                    TypingMemory::Key(TypingMemory::Kind::Undo, edit.original, replacement), {}, true};
         }
 
         Edit key(wchar_t c) const {
@@ -84,7 +85,13 @@ namespace MacTyping
         Edit pick(size_t i) const {
             if (i >= labels.size() || labels[i].empty()) return {};
             auto &value = labels[i];
-            if (!next) return {offer.word.size(), value + L" "};
+            if (!next) {
+                // A phrase replaces an entire suffix. Arm Esc on explicit
+                // acceptance too, only after the client confirms the edit.
+                if (i == 1 && offer.phrase)
+                    return {offer.word.size(), value + L" ", 0, offer.word};
+                return {offer.word.size(), value + L" "};
+            }
             bool mark = TypingMemory::IsMark(value);
             auto id = TypingMemory::Key(mark ? TypingMemory::Kind::Mark : TypingMemory::Kind::Choice,
                                         TypingMemory::LastWord(before), value);

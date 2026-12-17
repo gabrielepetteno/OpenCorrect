@@ -1,5 +1,7 @@
 # OpenCorrect
 
+**Build locale 2.0.0-preview.4** · [Guida a correzioni, regole personali e revisione offline](docs/PREVIEW4.it.md). I download qui sotto rimandano alle ultime versioni pubblicate.
+
 **Correttore italiano gratuito e open source per Windows e macOS.** Corregge gli errori, completa le parole e suggerisce come continuare la frase. Funziona offline.
 
 [English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)

@@ -19,6 +19,7 @@
 @property NSRange selection;
 @property BOOL marked;
 @property BOOL reject;
+@property(copy) NSString *bundleIdentifier;
 @end
 @implementation Probe
 - (NSRange)selectedRange { return _selection; }
@@ -64,6 +65,16 @@ int main(int argc, char **argv) {
         assert([p.text isEqual:@"👋 voglio anche "]);
         assert([editor type:27 client:p] && [p.text isEqual:@"👋 voglio anch"]);
         assert(![prefs objectForKey:@"Profile"]);
+        p.text = @"👋 Ho visto il i";
+        p.selection = NSMakeRange(p.text.length,0);
+        assert([editor type:'l' client:p] && [editor choose:1 client:p]);
+        assert([p.text isEqual:@"👋 Ho visto il "]);
+        assert([editor type:27 client:p] && [p.text isEqual:@"👋 Ho visto il il"]);
+        p.text = @"Ho un amic";
+        p.selection = NSMakeRange(p.text.length,0);
+        assert([editor type:'a' client:p]);
+        p.text = @"Ho un amico";
+        assert(![editor choose:1 client:p] && [p.text isEqual:@"Ho un amico"]);
         p.text = @"Buona";
         p.selection = NSMakeRange(5, 0);
         assert([editor type:' ' client:p]);
@@ -100,6 +111,49 @@ int main(int argc, char **argv) {
         resetMemory();
         configure();
         assert(!profile.entries.back() && ![prefs objectForKey:@"Profile"]);
+        [prefs setBool:NO forKey:@"Personal"];
+        assert(![prefs boolForKey:@"WritingStats"] && ![prefs integerForKey:@"Accepted"]);
+        [prefs setObject:@"un esempio => prova\n@org.example.app=off" forKey:@"WritingConfig"];
+        [prefs setBool:YES forKey:@"WritingStats"];
+        configure();
+        p.bundleIdentifier = @"org.example.app";
+        p.text = @"Scrivo un esempi";
+        p.selection = NSMakeRange(p.text.length,0);
+        assert(![editor type:'o' client:p]);
+        p.bundleIdentifier = @"org.example.other";
+        assert([editor type:'o' client:p]);
+        assert([editor choose:1 client:p] && [p.text isEqual:@"Scrivo prova "]);
+        assert([prefs integerForKey:@"Accepted"] == 1);
+        assert([editor type:27 client:p] && [p.text isEqual:@"Scrivo un esempio"]);
+        assert([prefs integerForKey:@"Reverted"] == 1);
+        p.text = @"Scrivo un esempi";
+        p.selection = NSMakeRange(p.text.length,0);
+        assert([editor type:'o' client:p]);
+        p.reject = YES;
+        [editor choose:1 client:p];
+        assert([prefs integerForKey:@"Accepted"] == 1);
+        OCPreferences *panels = [OCPreferences new];
+        [panels editWriting:nil];
+        [panels zeroCounts:nil];
+        assert(![prefs integerForKey:@"Accepted"] && ![prefs integerForKey:@"Reverted"]);
+        NSString *saved = [prefs stringForKey:@"WritingConfig"];
+        panels.config.string = @"invalid rule";
+        [panels saveWriting:nil];
+        assert([[prefs stringForKey:@"WritingConfig"] isEqual:saved]);
+        [panels.writing close];
+
+        [panels openReview:nil];
+        assert(!panels.draft.string.length && !panels.report.string.length);
+        panels.draft.string = @"Un testo al fine di verificare la revisione.";
+        [panels analyze:nil];
+        assert(panels.report.string.length > 0 && !panels.report.editable);
+        assert([panels.report.string isEqual:nativeString(Writing::Review(units(panels.draft.string)))]);
+        panels.draft.string = [@"x" stringByPaddingToLength:16001 withString:@"x" startingAtIndex:0];
+        [panels analyze:nil];
+        assert([panels.report.string containsString:@"16.000"]);
+        [panels.review close];
+        assert(!panels.draft.string.length && !panels.report.string.length);
+        assert(![prefs integerForKey:@"Accepted"] && ![prefs integerForKey:@"Reverted"]);
         [prefs removePersistentDomainForName:suite];
         puts("PASS: synthetic AppKit client, UTF-16, Space, undo, focus, selection, marked text and preferences");
     }

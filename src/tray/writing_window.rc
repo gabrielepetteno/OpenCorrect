@@ -1,0 +1,38 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "writing_window.h"
+
+// Dialog units follow the native font. Per-monitor scaling is provided by
+// the tray's DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2.
+IDD_WRITING DIALOGEX 0, 0, 372, 273
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "Scrittura italiana · OpenCorrect"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "&Regole personali e profili delle app", -1, 12, 10, 348, 11
+    EDITTEXT IDC_RULES, 12, 24, 348, 72, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT "&Guida ed esempi", -1, 12, 104, 348, 11
+    EDITTEXT IDC_EXAMPLES, 12, 117, 348, 60, ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX "Statistiche locali", -1, 12, 185, 348, 48
+    CONTROL "Conta le &correzioni e gli annullamenti su questo PC", IDC_COUNTS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 21, 197, 330, 12
+    LTEXT "", IDC_TOTALS, 21, 215, 243, 12
+    PUSHBUTTON "&Azzera…", IDC_CLEAR_TOTALS, 273, 210, 78, 17
+    LTEXT "", IDC_STATUS_TEXT, 12, 243, 185, 22
+    DEFPUSHBUTTON "&Salva", IDOK, 202, 242, 76, 19
+    PUSHBUTTON "Chiudi", IDCANCEL, 284, 242, 76, 19
+END
+
+IDD_REVIEW DIALOGEX 0, 0, 396, 300
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "Revisione del testo · OpenCorrect"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "&Testo da revisionare in italiano", -1, 12, 10, 372, 11
+    EDITTEXT IDC_DRAFT, 12, 24, 372, 94, ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Fino a 16.000 caratteri. Il testo resta in questa finestra e viene eliminato alla chiusura.", -1, 12, 122, 372, 19
+    LTEXT "&Risultati", -1, 12, 146, 372, 11
+    EDITTEXT IDC_REPORT, 12, 160, 372, 100, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "&Svuota", IDC_ERASE, 12, 270, 78, 19
+    DEFPUSHBUTTON "&Analizza", IDOK, 222, 270, 78, 19
+    PUSHBUTTON "Chiudi", IDCANCEL, 306, 270, 78, 19
+END

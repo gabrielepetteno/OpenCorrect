@@ -160,3 +160,7 @@ if ($Target.Count -eq 0 -or $Target -contains "prediction_tests") {
     & (Join-Path $binDir "prediction_tests.exe") | Write-Host
     if ($LASTEXITCODE -ne 0) { throw "Unit tests failed: $LASTEXITCODE failure(s)." }
 }
+if ($Target.Count -eq 0) {
+    & (Join-Path (Split-Path $cmakeExe) 'ctest.exe') --test-dir $buildDir --output-on-failure
+    if ($LASTEXITCODE -ne 0) { throw "Writing tests failed." }
+}

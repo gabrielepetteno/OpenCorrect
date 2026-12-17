@@ -1,6 +1,7 @@
 #pragma once
 
 #include "autocorrect.h"
+#include "writing.h"
 #include "contraction_map.h"
 #include "dictionary.h"
 #include "italian_context.h"
@@ -31,6 +32,7 @@ struct Suggestions
     // otherwise it's a passive, click-only suggestion like right.
     std::wstring middle;
     bool middleIsActive = false;
+    bool phrase = false; // word is the entire suffix to replace, never a vocabulary entry.
     std::wstring right;
 
     // Whether keeping the word as typed instead - a click on it, or Backspace
@@ -64,6 +66,8 @@ class SuggestionEngine
 {
 public:
     SuggestionEngine();
+    void SetWriting(const Writing::Options &options) { _writing=options; }
+    bool WritingOff() const { return _writing.mode==Writing::Mode::Off; }
     static constexpr bool UndoKey(unsigned key) { return key == 0x1B; }
     std::vector<std::wstring> NextItalian(std::wstring_view before) const;
     bool IsItalianForm(const std::wstring &lowerWord) const;
@@ -373,6 +377,7 @@ private:
     std::shared_ptr<const WordCounts> _counts;
     std::unordered_map<std::wstring, unsigned> _sessionUses;
     ItalianContext _context;
+    Writing::Options _writing;
     std::shared_ptr<const WordCounts> _knownWords;
     // The other language's counts (German: English), see IsOtherLanguageWord.
     std::shared_ptr<const WordCounts> _otherCounts;

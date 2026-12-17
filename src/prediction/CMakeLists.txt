@@ -22,6 +22,9 @@ add_library(PredictiveInputPrediction STATIC
     language_detector.cpp
     autocorrect.h
     autocorrect.cpp
+    writing.h
+    writing.cpp
+    review.cpp
     suggestion_engine.h
     suggestion_engine.cpp
 )

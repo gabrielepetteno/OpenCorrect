@@ -34,7 +34,16 @@ namespace TypingMemory
             return !text.empty() && text.size() <= 32 &&
                 std::all_of(text.begin(), text.end(), [](wchar_t c) { return std::iswalpha(c) != 0; });
         };
-        if (word.size() < 2 || !simple(word) || !(kind == Kind::Mark ? IsMark(candidate) : simple(candidate)))
+        // Only a reversible correction may contain a short phrase. Keep digits,
+        // paths and account identifiers out of preference keys.
+        auto phrase = [](std::wstring_view text) {
+            return !text.empty() && text.size()<=48 && std::all_of(text.begin(),text.end(),[](auto c){
+                auto base=Casing::Base(Casing::Lower(c));
+                return (base>=L'a' && base<=L'z') || c==L' ' || c==L'\'' || c==0x2019 || c==L',';
+            });
+        };
+        if (word.size() < 2 || (kind==Kind::Undo ? (!phrase(word) || !phrase(candidate)) :
+            (!simple(word) || !(kind == Kind::Mark ? IsMark(candidate) : simple(candidate)))))
             return 0;
         uint64_t h = 14695981039346656037ULL ^ static_cast<uint64_t>(kind);
         for (auto part : {word, candidate})
@@ -66,6 +75,11 @@ namespace TypingMemory
 
     void Profile::Protect(Suggestions &s) const
     {
+        if (s.phrase && !s.middleIsActive && Count(Key(Kind::Undo,s.word,s.middle)) >= 2)
+        {
+            s.middle.clear();
+            s.why = L"previously reverted";
+        }
         if (s.middleIsActive && Count(Key(Kind::Undo, s.word, s.middle)) >= 2)
         {
             s.middleIsActive = false;

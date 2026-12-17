@@ -1,5 +1,7 @@
 # OpenCorrect
 
+**Local build 2.0.0-preview.4** adds 410 explicit Italian corrections, phrase suggestions with Esc undo, opt-in local counters, application profiles and on-demand Italian text review. See the [Italian usage guide](docs/PREVIEW4.it.md). The downloads below are the last published builds.
+
 **Offline Italian autocorrect, word completion and next-word prediction for Windows and macOS.** Free and open source.
 
 [Leggi in italiano](README.it.md) · [Installation](docs/INSTALL.md) · [Release notes](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)

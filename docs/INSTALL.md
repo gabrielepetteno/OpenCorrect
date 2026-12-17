@@ -26,6 +26,10 @@ Compare all 64 hexadecimal characters with the line for your filename, ignoring 
 
 ## Windows
 
+**Local Preview 4** — To upgrade from Preview 3, run the new Preview 4 installer directly. It preserves settings and learned data in the Windows profile. Reopen editors to load the updated text service.
+
+**Published Preview 3**
+
 1. Use Windows 10 or 11 x64. The installer is unsigned and requests administrator approval. Check that you trust the source before opening it.
 2. **Existing installation** — Setup stops if the `CorrettoreItaliano` installation folder already exists. If you want to keep your current setup, stop here. To replace it, save work, close editors, exit the tray app and uninstall the previous version via Settings → Apps. Restart if Windows asks. If the folder remains, stop and report it. Avoid manual DLL replacement or registration.
 3. Run the new installer. Launch **OpenCorrect (sperimentale)** from Start. Open settings from the notification area. Turn on **Enabled**, **Show the bar** and **Completa con Spazio**. Select **Italiano**. For a first test, disable automatic language switching. **Start with Windows** is optional.

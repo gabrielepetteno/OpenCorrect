@@ -26,6 +26,10 @@ Confronta tutti i 64 caratteri con la riga del tuo file. Maiuscole e minuscole s
 
 ## Windows
 
+**Preview 4 locale** — Per aggiornare dalla Preview 3 usa il [setup della Preview 4](PREVIEW4.it.md#installazione-e-verifica) senza disinstallare. Preferenze e apprendimento restano nel profilo Windows. Riapri gli editor dopo l’aggiornamento.
+
+**Preview 3 pubblicata**
+
 1. Usa Windows 10 o 11 x64. L’installer è privo di firma digitale e richiede i permessi di amministratore. Aprilo solo se ritieni affidabile la provenienza.
 2. **Se hai già OpenCorrect**, l’installer si ferma quando trova la cartella di installazione `CorrettoreItaliano`. Se vuoi conservare l’installazione attuale, fermati qui. Per sostituirla salva il lavoro, chiudi gli editor, esci dall’icona accanto all’orologio e disinstalla la versione precedente da Impostazioni → App. Riavvia se richiesto. Se resta la cartella, fermati e segnalalo. Evita la sostituzione o registrazione manuale delle DLL.
 3. Esegui l’installer. Avvia **OpenCorrect (sperimentale)** da Start. Apri le impostazioni dall’icona accanto all’orologio. In **Generale** attiva **Correzione automatica**, **Mostra la barra dei suggerimenti** e **Completa con Spazio**. Seleziona **Italiano**. Per la prima prova disattiva il rilevamento automatico della lingua. L’opzione **Avvia con Windows** avvia l’app all’accesso.

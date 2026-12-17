@@ -24,6 +24,11 @@ jobs:
         shell: pwsh
         run: ./scripts/build.ps1 -Config Release
 
+      - name: Writing dialogs in the compiled tray
+        shell: pwsh
+        run: |
+          $env:OC_TRAY_BINARY = (Resolve-Path 'build/bin/PredictiveInputTray.exe').Path
+          python -B tests/test_writing_ui.py
       - name: Offline training fixture
         run: python -B tests/test_context.py
 
@@ -54,10 +59,11 @@ jobs:
           if (!(Test-Path -LiteralPath $compiler)) {
             $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source
           }
+          ./tests/check_upgrade.ps1 -Bin build/bin -Compiler $compiler
           & $compiler /Q packaging/CorrettoreItaliano.iss
           if ($LASTEXITCODE) { throw 'Inno Setup failed' }
-          $setup = Get-Item 'dist/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe'
-          if ($setup.VersionInfo.FileVersionRaw.ToString() -ne '2.0.0.3') {
+          $setup = Get-Item 'dist/OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe'
+          if ($setup.VersionInfo.FileVersionRaw.ToString() -ne '2.0.0.4') {
             throw 'Unexpected installer version'
           }
           (Get-FileHash $setup.FullName).Hash
@@ -67,4 +73,4 @@ jobs:
         with:
           name: OpenCorrect-Windows-x64
           if-no-files-found: error
-          path: dist/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe
+          path: dist/OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe

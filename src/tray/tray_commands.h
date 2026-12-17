@@ -27,6 +27,8 @@ namespace TrayCommands
     constexpr UINT kMenuIdLastApp = 1018;
     constexpr UINT kMenuIdSpanish = 1019;
     constexpr UINT kMenuIdItalian = 1024;
+    constexpr UINT kMenuIdWriting = 1025;
+    constexpr UINT kMenuIdReview = 1026;
     // A language the user writes in, ticked or not: kMenuIdWrittenBase +
     // LanguageState::Language.
     constexpr UINT kMenuIdWrittenBase = 1020;

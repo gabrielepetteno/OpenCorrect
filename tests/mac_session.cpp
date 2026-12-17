@@ -1,12 +1,15 @@
 #include "../macos/Session.h"
 #include <iostream>
-#include <stdexcept>
+#include <cstdlib>
 using namespace MacTyping;
 
 static int passed;
 static void check(bool result, const char *test)
 {
-    if (!result) throw std::runtime_error(test);
+    if (!result) {
+        std::cerr << "FAIL " << test << '\n';
+        std::exit(1);
+    }
     ++passed;
 }
 
@@ -55,6 +58,45 @@ int main(int argc, char **argv)
     for (int i=0; i<3; ++i) memory.Add(mark.learn);
     show(L"Buona ");
     check(s.pick(2).insert == L"! " && s.pick(2).remove == 1, "mark replaces blank");
+    for (auto [input, original, target] : {
+        std::array<std::wstring,3>{L"Ho un amica", L"un amica", L"un'amica"},
+        {L"Ho visto il il", L"il il", L"il"},
+        {L"Io o fatto", L"Io o fatto", L"Io ho fatto"},
+        {L"Ciao,come", L"Ciao,come", L"Ciao, come"}}) {
+        show(input);
+        check(!s.active && s.labels[1] == target && s.key(L' ').insert == L" ", "phrase click only");
+        auto correction = s.pick(1);
+        check(correction.remove == original.size() && correction.insert == target+L" ", "phrase range");
+        check(s.pick(0).original.empty(), "keep literal does not arm undo");
+        show(input.substr(0,input.size()-original.size()) + correction.insert);
+        s.applied(correction);
+        check(s.key(27).remove == correction.insert.size() && s.key(27).insert == original, "undo phrase click");
+        show(L"edited");
+        check(s.key(27).insert.empty(), "cannot undo stale phrase");
+    }
+    show(L"Qual'\u00e8");
+    auto automatic = s.key(L' ');
+    check(s.active && automatic.remove == 6 && automatic.insert == L"Qual \u00e8 ", "automatic spelling phrase");
+    show(automatic.insert);
+    s.applied(automatic);
+    check(s.key(27).insert == L"Qual'\u00e8", "undo automatic spelling phrase");
+    auto rejectedPhrase = s.key(27).learn;
+    check(rejectedPhrase != 0, "phrase rejection key");
+    memory.Add(rejectedPhrase);
+    memory.Add(rejectedPhrase);
+    show(L"Qual'\u00e8");
+    check(!s.active && s.labels[1] == L"Qual \u00e8", "phrase memory makes correction passive");
+    memory = {};
+    Writing::Options custom;
+    check(Writing::Parse(L"un esempio => prova\n@org.example.app=off",L"org.example.app",custom), "profile");
+    engine.SetWriting(custom);
+    show(L"Buona ");
+    check(s.labels[1].empty() && !s.active, "disabled app also hides next words");
+    check(Writing::Parse(L"un esempio => prova\n@org.example.app=off",L"org.example.other",custom), "other app");
+    engine.SetWriting(custom);
+    show(L"Scrivo un esempio");
+    check(s.pick(1).insert == L"prova " && !s.active, "literal rule stays click only");
+    engine.SetWriting(Writing::Options{});
     show(L"nome@anch");
     check(!s.active && !s.key(L',').learn, "structured input");
     show(L"Oggi \u00e8 una splendida giorn");

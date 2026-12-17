@@ -12,6 +12,10 @@ Please use [private vulnerability reporting](https://github.com/gabrielepetteno/
 
 Report problems in the original project to [TapCorrect](https://github.com/tapcorrect/TapCorrect/security/policy).
 
+## Offline writing tools in Preview 4
+
+The opt-in review editor works only on explicitly entered text (up to 16,000 UTF-16 units). Closing clears the draft. The review does not upload, learn from or save the draft. The rule editor stores only the directives you save in plain text, so never put secrets in them. Windows uses `HKCU\Software\CorrettoreItaliano\Writing`, macOS uses the input source’s `WritingConfig` preference. Clearing and saving the editor removes saved rules. Optional aggregate counters for accepted and reverted corrections are independent of personal memory. Disabling the counters retains their totals until reset. With memory enabled, rejected short phrases may also create deterministic preference hashes. Application modes match executable names or bundle identifiers locally. Existing sensitive-field and application exclusions still apply.
+
 ## Personal memory
 
 Windows stores opt-in preferences under `HKCU\Software\CorrettoreItaliano\TypingMemory`. macOS uses the `Profile` value in the input method’s UserDefaults. The two profiles are independent. Up to 256 hashed word/choice, word/mark and undone replacement pairs with counters survive restarts. This feature stores no sentence log and sends no text to a server. Hashes are deterministic. Someone with access to the profile could test guesses. Treat registry exports as private.

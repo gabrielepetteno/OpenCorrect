@@ -6,11 +6,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "2.0.0"
-BUILD = 3
+BUILD = 4
 PREVIEW = f"{VERSION}-preview.{BUILD}"
 WINDOWS = f"OpenCorrect-{PREVIEW}-Windows-x64-Setup.exe"
 MAC = f"OpenCorrect-{PREVIEW}-macOS-arm64.zip"
-URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{PREVIEW}/"
+WINDOWS_RELEASE = "2.0.0-preview.3"
+URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{WINDOWS_RELEASE}/"
 
 
 # The Mac source can be built locally, but the latest downloadable
@@ -46,10 +47,12 @@ class CombinedRelease(unittest.TestCase):
     def test_guides(self):
         for name in ("README.md", "README.it.md"):
             links = re.findall(r"\]\(([^)]+)\)", read(name))
-            for url in (URL + WINDOWS, URL + "SHA256SUMS.txt", MAC_URL + MAC_ZIP, MAC_URL + "SHA256SUMS.txt"):
+            for url in (URL + WINDOWS.replace(PREVIEW, WINDOWS_RELEASE), URL + "SHA256SUMS.txt", MAC_URL + MAC_ZIP, MAC_URL + "SHA256SUMS.txt"):
                 with self.subTest(name=name, url=url):
                     self.assertIn(url, links)
             self.assertNotIn(URL + MAC, links)
+            self.assertIn(PREVIEW, read(name))
+            self.assertFalse(any(f"releases/download/v{PREVIEW}/" in link for link in links))
         for name in ("docs/INSTALL.md", "docs/INSTALL.it.md"):
             self.assertIn(MAC_ZIP, read(name))
             self.assertNotIn(MAC, read(name))
