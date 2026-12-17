@@ -4,7 +4,7 @@
 
 **Correttore italiano gratuito e open source per Windows e macOS.** Corregge gli errori, completa le parole e suggerisce come continuare la frase. Funziona offline.
 
-[English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
+[Prova OpenCorrect e scarica la Preview](https://gabrielepetteno.github.io/OpenCorrect/) · [English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
 Scrivi `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Dopo `Buona ` puoi scegliere **giornata**, **serata** o **fortuna**. Il motore lavora sul dispositivo senza account, chiavi API o servizi cloud.
 

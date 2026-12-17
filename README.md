@@ -4,7 +4,7 @@
 
 **Offline Italian autocorrect, word completion and next-word prediction for Windows and macOS.** Free and open source.
 
-[Leggi in italiano](README.it.md) · [Installation](docs/INSTALL.md) · [Release notes](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
+[Try the demo and download OpenCorrect (Italian)](https://gabrielepetteno.github.io/OpenCorrect/) · [Leggi in italiano](README.it.md) · [Installation](docs/INSTALL.md) · [Release notes](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
 Type `voglio anch` and press **Space** when **anche** is highlighted. Type `Buona ` and choose **giornata**, **serata** or **fortuna**. The engine runs on your device without an account, API key or cloud model.
 
