@@ -1,24 +1,24 @@
 # Install OpenCorrect 2.0
 
-[Italiano](INSTALL.it.md) · [Mac Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Windows Preview 3](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Features](../README.md)
+[Italiano](INSTALL.it.md) · [Preview 4](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Features](../README.md)
 
 Choose **one** package for the computer you use. GitHub’s automatically generated source archives are for developers. The Windows installer and Mac ZIP already contain the Italian model.
 
 ## Verification
 
-Use Preview 3 for Windows and Preview 2 for Mac. Download `SHA256SUMS.txt` from the same release. From the directory containing both files, run the command for your platform.
+Download `SHA256SUMS.txt` from the same release. From the directory containing both files, run the command for your platform.
 
 Windows PowerShell
 
 ```powershell
-(Get-FileHash .\OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe -Algorithm SHA256).Hash
+(Get-FileHash .\OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe -Algorithm SHA256).Hash
 Get-Content .\SHA256SUMS.txt
 ```
 
 Mac Terminal
 
 ```bash
-shasum -a 256 OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
+shasum -a 256 OpenCorrect-2.0.0-preview.4-macOS-arm64.zip
 cat SHA256SUMS.txt
 ```
 
@@ -26,16 +26,12 @@ Compare all 64 hexadecimal characters with the line for your filename, ignoring 
 
 ## Windows
 
-**Local Preview 4** — To upgrade from Preview 3, run the new Preview 4 installer directly. It preserves settings and learned data in the Windows profile. Reopen editors to load the updated text service.
-
-**Published Preview 3**
-
 1. Use Windows 10 or 11 x64. The installer is unsigned and requests administrator approval. Check that you trust the source before opening it.
-2. **Existing installation** — Setup stops if the `CorrettoreItaliano` installation folder already exists. If you want to keep your current setup, stop here. To replace it, save work, close editors, exit the tray app and uninstall the previous version via Settings → Apps. Restart if Windows asks. If the folder remains, stop and report it. Avoid manual DLL replacement or registration.
-3. Run the new installer. Launch **OpenCorrect (sperimentale)** from Start. Open settings from the notification area. Turn on **Enabled**, **Show the bar** and **Completa con Spazio**. Select **Italiano**. For a first test, disable automatic language switching. **Start with Windows** is optional.
+2. **Upgrading from Preview 3** — Save your work and run the Preview 4 installer directly. It preserves settings and learned data in your Windows profile. If setup cannot verify the existing installation, stop and report the issue. Continue with step 4.
+3. **First installation** — Run the installer. Launch **OpenCorrect (sperimentale)** from Start. Open settings from the notification area. Turn on **Enabled**, **Show the bar** and **Completa con Spazio**. Select **Italiano**. For a first test, disable automatic language switching. **Start with Windows** is optional.
 4. Reopen the target editor. The text service loads into individual applications. Processes that were already running may retain an older service until fully closed.
 
-To pause, switch off **Enabled**. To remove the app, exit OpenCorrect, close editors and uninstall through Windows Settings. For rollback, use the [previous release](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) after a clean uninstall. Keep any personal vocabulary private.
+To pause, switch off **Enabled**. To remove the app, exit OpenCorrect, close editors and uninstall through Windows Settings. Keep any personal vocabulary private.
 
 ### Windows interface
 

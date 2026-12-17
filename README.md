@@ -1,10 +1,10 @@
 # OpenCorrect
 
-**Local build 2.0.0-preview.4** adds 410 explicit Italian corrections, phrase suggestions with Esc undo, opt-in local counters, application profiles and on-demand Italian text review. See the [Italian usage guide](docs/PREVIEW4.it.md). The downloads below are the last published builds.
+**2.0.0-preview.4** includes 410 explicit Italian corrections, phrase suggestions with Esc undo, opt-in local counters, application profiles and on-demand Italian text review. See the [Italian usage guide](docs/PREVIEW4.it.md).
 
 **Offline Italian autocorrect, word completion and next-word prediction for Windows and macOS.** Free and open source.
 
-[Leggi in italiano](README.it.md) · [Installation](docs/INSTALL.md) · [Release notes](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
+[Leggi in italiano](README.it.md) · [Installation](docs/INSTALL.md) · [Release notes](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
 Type `voglio anch` and press **Space** when **anche** is highlighted. Type `Buona ` and choose **giornata**, **serata** or **fortuna**. The engine runs on your device without an account, API key or cloud model.
 
@@ -12,12 +12,12 @@ Type `voglio anch` and press **Space** when **anche** is highlighted. Type `Buon
 
 | Platform | Download | Before installing |
 | --- | --- | --- |
-| Windows 10 or 11 x64 | [Windows Preview 3 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Unsigned. Requires administrator approval and a clean install. [Windows steps](docs/INSTALL.md#windows) |
-| macOS 27 on Apple silicon | [Mac Preview 2 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
+| Windows 10 or 11 x64 | [Windows Preview 4 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe) | Unsigned. Requires administrator approval. Supports upgrading directly from Preview 3. [Windows steps](docs/INSTALL.md#windows) |
+| macOS 27 on Apple silicon | [Mac Preview 4 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
 
-[SHA-256 Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [SHA-256 Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
+[SHA-256 Windows and Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification)
 
-Both packages are experimental. The Mac build has been tested on macOS 27.0.1. Interactive use on 27.3 still needs verification. Support varies by editor.
+Both packages are experimental. Support varies by editor. Interactive use in Mac applications still needs verification.
 
 | Windows · Light | Windows · Night |
 | :---: | :---: |
@@ -55,7 +55,7 @@ The shared engine uses a 120,000-entry Italian frequency list, additional word f
 
 ## Try the preview
 
-For the packaged app, follow the [installation and troubleshooting guide](docs/INSTALL.md). To build from source, clone the release with `git clone --branch v2.0.0-preview.3 https://github.com/gabrielepetteno/OpenCorrect.git` and open the OpenCorrect directory.
+For the packaged app, follow the [installation and troubleshooting guide](docs/INSTALL.md). To build from source, clone the release with `git clone --branch v2.0.0-preview.4 https://github.com/gabrielepetteno/OpenCorrect.git` and open the OpenCorrect directory.
 
 **Windows** requires PowerShell 7, Visual Studio with Desktop development with C++, CMake and Ninja. The isolated WPF editor also needs the .NET 10 SDK.
 

@@ -34,10 +34,10 @@ Apri **Revisione del testo…**, scrivi o incolla fino a 16.000 unità UTF-16 e 
 
 ## Installazione e verifica
 
-Il setup locale Windows x64 è sperimentale, senza firma, e richiede i permessi di amministratore. Per passare dalla Preview 3 alla 4 esegui il nuovo setup senza disinstallare. Il programma verifica la cartella predefinita, la registrazione del servizio e la versione. In caso di cartella non riconosciuta o di una versione più recente si ferma.
+Il setup Windows x64 è sperimentale, senza firma, e richiede i permessi di amministratore. Per passare dalla Preview 3 alla 4 esegui il nuovo setup senza disinstallare. Il programma verifica la cartella predefinita, la registrazione del servizio e la versione. In caso di cartella non riconosciuta o di una versione più recente si ferma.
 
 Durante l’aggiornamento il setup conserva i file precedenti in `CorrettoreItaliano\previous-<data-ora>` e tenta di ripristinarli in caso di errore. Lascia inalterati le preferenze, l’avvio automatico e l’apprendimento del profilo Windows. Se l’icona era attiva, la riavvia. Salva il lavoro e riapri gli editor per caricare il servizio aggiornato. Se l’icona manca, avvia **OpenCorrect (sperimentale)** da Start.
 
-Il pacchetto funziona offline. Vedi la [guida di installazione](INSTALL.it.md) per i prerequisiti. Per verificare l’eseguibile confronta `Get-FileHash` con il file SHA-256 nella stessa cartella. I link pubblici si riferiscono alle build già rilasciate.
+Il pacchetto funziona offline. Vedi la [guida di installazione](INSTALL.it.md) per i prerequisiti. Per verificare l’eseguibile confronta `Get-FileHash` con il file SHA-256 nella stessa cartella.
 
 Per riprodurre i test Windows esegui `pwsh -NoProfile -File scripts/build.ps1 -Config Release`, poi `python -B -m unittest discover -s tests` e `pwsh -NoProfile -File tests/check_fork_installer.ps1`. Per provare l’aggiornamento su una copia temporanea isolata esegui `pwsh -NoProfile -File tests/check_upgrade.ps1 -Bin build/bin -Compiler "percorso\ISCC.exe"` indicando i percorsi effettivi dei binari e del compilatore Inno Setup 6. Per il controllo delle finestre compilate imposta `OC_TRAY_BINARY` al percorso del nuovo PredictiveInputTray.exe. Su Apple silicon esegui `bash macos/build.sh`, che include i test del motore, della sessione e del client AppKit.

@@ -10,15 +10,7 @@ BUILD = 4
 PREVIEW = f"{VERSION}-preview.{BUILD}"
 WINDOWS = f"OpenCorrect-{PREVIEW}-Windows-x64-Setup.exe"
 MAC = f"OpenCorrect-{PREVIEW}-macOS-arm64.zip"
-WINDOWS_RELEASE = "2.0.0-preview.3"
-URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{WINDOWS_RELEASE}/"
-
-
-# The Mac source can be built locally, but the latest downloadable
-# Apple silicon ZIP and its checksum belong to the previous release.
-MAC_RELEASE = "2.0.0-preview.2"
-MAC_URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{MAC_RELEASE}/"
-MAC_ZIP = f"OpenCorrect-{MAC_RELEASE}-macOS-arm64.zip"
+URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{PREVIEW}/"
 
 
 def read(path):
@@ -47,17 +39,15 @@ class CombinedRelease(unittest.TestCase):
     def test_guides(self):
         for name in ("README.md", "README.it.md"):
             links = re.findall(r"\]\(([^)]+)\)", read(name))
-            for url in (URL + WINDOWS.replace(PREVIEW, WINDOWS_RELEASE), URL + "SHA256SUMS.txt", MAC_URL + MAC_ZIP, MAC_URL + "SHA256SUMS.txt"):
-                with self.subTest(name=name, url=url):
-                    self.assertIn(url, links)
-            self.assertNotIn(URL + MAC, links)
-            self.assertIn(PREVIEW, read(name))
-            self.assertFalse(any(f"releases/download/v{PREVIEW}/" in link for link in links))
+            downloads = [link for link in links if "/releases/download/" in link]
+            self.assertCountEqual(downloads, [URL + WINDOWS, URL + MAC, URL + "SHA256SUMS.txt"])
+            self.assertIn(f"releases/tag/v{PREVIEW}", read(name))
         for name in ("docs/INSTALL.md", "docs/INSTALL.it.md"):
-            self.assertIn(MAC_ZIP, read(name))
-            self.assertNotIn(MAC, read(name))
+            self.assertIn(WINDOWS, read(name))
+            self.assertIn(MAC, read(name))
+            self.assertIn(f"releases/tag/v{PREVIEW}", read(name))
         for name in ("README.md", "README.it.md", "CONTRIBUTING.md", "SECURITY.md",
-                     "macos/README.md", "docs/INSTALL.md", "docs/INSTALL.it.md"):
+                     "macos/README.md", "docs/PREVIEW4.it.md", "docs/INSTALL.md", "docs/INSTALL.it.md"):
             doc = ROOT / name
             self.assertTrue(doc.is_file(), name)
             for link in re.findall(r"\]\(([^)]+)\)", read(name)):

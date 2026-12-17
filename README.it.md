@@ -1,10 +1,10 @@
 # OpenCorrect
 
-**Build locale 2.0.0-preview.4** · [Guida a correzioni, regole personali e revisione offline](docs/PREVIEW4.it.md). I download qui sotto rimandano alle ultime versioni pubblicate.
+**2.0.0-preview.4** · [Guida a correzioni, regole personali e revisione offline](docs/PREVIEW4.it.md).
 
 **Correttore italiano gratuito e open source per Windows e macOS.** Corregge gli errori, completa le parole e suggerisce come continuare la frase. Funziona offline.
 
-[English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
+[English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
 Scrivi `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Dopo `Buona ` puoi scegliere **giornata**, **serata** o **fortuna**. Il motore lavora sul dispositivo senza account, chiavi API o servizi cloud.
 
@@ -12,12 +12,12 @@ Scrivi `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Dopo `B
 
 | Sistema | Download | Prima di installare |
 | --- | --- | --- |
-| Windows 10 o 11 x64 | [Windows Preview 3 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore e una nuova installazione. [Guida Windows](docs/INSTALL.it.md#windows) |
-| macOS 27 con chip Apple | [Mac Preview 2 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
+| Windows 10 o 11 x64 | [Windows Preview 4 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore. Puoi aggiornare direttamente dalla Preview 3. [Guida Windows](docs/INSTALL.it.md#windows) |
+| macOS 27 con chip Apple | [Mac Preview 4 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
 
-[SHA-256 Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [SHA-256 Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
+[SHA-256 Windows e Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica)
 
-Entrambi i pacchetti sono sperimentali. I test su Mac sono stati eseguiti con macOS 27.0.1. La prova interattiva su macOS 27.3 resta da fare. La compatibilità varia da un editor all’altro.
+Entrambi i pacchetti sono sperimentali. La compatibilità varia da un editor all’altro. Su Mac la prova interattiva nelle applicazioni resta da completare.
 
 | Windows · Tema chiaro | Windows · Tema notte |
 | :---: | :---: |
@@ -63,7 +63,7 @@ Fino a 256 preferenze restano sul singolo dispositivo come identificativi e cont
 
 ## Compilazione e progetto
 
-Per compilare i sorgenti della release esegui `git clone --branch v2.0.0-preview.3 https://github.com/gabrielepetteno/OpenCorrect.git` e apri la cartella OpenCorrect. Su Windows segui [i passaggi per l’editor di prova](README.md#try-the-preview). Su Mac esegui `bash macos/build.sh` con Xcode 27 e gli strumenti da riga di comando. [Guida tecnica Mac](macos/README.md).
+Per compilare i sorgenti della release esegui `git clone --branch v2.0.0-preview.4 https://github.com/gabrielepetteno/OpenCorrect.git` e apri la cartella OpenCorrect. Su Windows segui [i passaggi per l’editor di prova](README.md#try-the-preview). Su Mac esegui `bash macos/build.sh` con Xcode 27 e gli strumenti da riga di comando. [Guida tecnica Mac](macos/README.md).
 
 [Gabriele Pettenò](https://github.com/gabrielepetteno) cura OpenCorrect, fork indipendente di [TapCorrect](https://github.com/tapcorrect/TapCorrect) di Arthur Engelmann. Il progetto originale fornisce il motore, il servizio Windows, la barra e il supporto a inglese, tedesco e spagnolo. OpenCorrect aggiunge la scrittura predittiva italiana, le preferenze personali e la sorgente di input per Mac.
 

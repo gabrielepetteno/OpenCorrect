@@ -1,24 +1,24 @@
 # Installare OpenCorrect 2.0
 
-[English](INSTALL.md) · [Mac Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Windows Preview 3](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Funzionalità](../README.it.md)
+[English](INSTALL.md) · [Preview 4](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Funzionalità](../README.it.md)
 
 Scegli **un solo pacchetto** in base al computer. L’installer Windows e lo ZIP per Mac includono già il modello italiano. Gli archivi “Source code” generati da GitHub servono a chi vuole compilare il codice.
 
 ## Verifica
 
-Per Windows usa la Preview 3 e per Mac la Preview 2. Scarica anche `SHA256SUMS.txt` dalla stessa release. Apri la cartella dei download nel terminale ed esegui il comando per il tuo sistema.
+Scarica anche `SHA256SUMS.txt` dalla stessa release. Apri la cartella dei download nel terminale ed esegui il comando per il tuo sistema.
 
 PowerShell su Windows
 
 ```powershell
-(Get-FileHash .\OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe -Algorithm SHA256).Hash
+(Get-FileHash .\OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe -Algorithm SHA256).Hash
 Get-Content .\SHA256SUMS.txt
 ```
 
 Terminale su Mac
 
 ```bash
-shasum -a 256 OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
+shasum -a 256 OpenCorrect-2.0.0-preview.4-macOS-arm64.zip
 cat SHA256SUMS.txt
 ```
 
@@ -26,16 +26,12 @@ Confronta tutti i 64 caratteri con la riga del tuo file. Maiuscole e minuscole s
 
 ## Windows
 
-**Preview 4 locale** — Per aggiornare dalla Preview 3 usa il [setup della Preview 4](PREVIEW4.it.md#installazione-e-verifica) senza disinstallare. Preferenze e apprendimento restano nel profilo Windows. Riapri gli editor dopo l’aggiornamento.
-
-**Preview 3 pubblicata**
-
 1. Usa Windows 10 o 11 x64. L’installer è privo di firma digitale e richiede i permessi di amministratore. Aprilo solo se ritieni affidabile la provenienza.
-2. **Se hai già OpenCorrect**, l’installer si ferma quando trova la cartella di installazione `CorrettoreItaliano`. Se vuoi conservare l’installazione attuale, fermati qui. Per sostituirla salva il lavoro, chiudi gli editor, esci dall’icona accanto all’orologio e disinstalla la versione precedente da Impostazioni → App. Riavvia se richiesto. Se resta la cartella, fermati e segnalalo. Evita la sostituzione o registrazione manuale delle DLL.
-3. Esegui l’installer. Avvia **OpenCorrect (sperimentale)** da Start. Apri le impostazioni dall’icona accanto all’orologio. In **Generale** attiva **Correzione automatica**, **Mostra la barra dei suggerimenti** e **Completa con Spazio**. Seleziona **Italiano**. Per la prima prova disattiva il rilevamento automatico della lingua. L’opzione **Avvia con Windows** avvia l’app all’accesso.
+2. **Aggiornamento dalla Preview 3** — Salva il lavoro ed esegui il [setup della Preview 4](PREVIEW4.it.md#installazione-e-verifica) senza disinstallare. Preferenze e apprendimento restano nel profilo Windows. Se la cartella non viene riconosciuta, fermati e segnala il problema. Passa al punto 4.
+3. **Prima installazione** — Esegui l’installer. Avvia **OpenCorrect (sperimentale)** da Start. Apri le impostazioni dall’icona accanto all’orologio. In **Generale** attiva **Correzione automatica**, **Mostra la barra dei suggerimenti** e **Completa con Spazio**. Seleziona **Italiano**. Per la prima prova disattiva il rilevamento automatico della lingua. L’opzione **Avvia con Windows** avvia l’app all’accesso.
 4. Riapri l’editor. Le applicazioni aperte durante l’installazione possono usare il servizio precedente finché il processo resta in esecuzione.
 
-Per una pausa disattiva **Correzione automatica**. Per rimuovere OpenCorrect esci dall’app, chiudi gli editor e disinstalla da Impostazioni di Windows. Per tornare alla [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) installala dopo la disinstallazione completa. Mantieni privato il dizionario personale.
+Per una pausa disattiva **Correzione automatica**. Per rimuovere OpenCorrect esci dall’app, chiudi gli editor e disinstalla da Impostazioni di Windows. Mantieni privato il dizionario personale.
 
 ### Interfaccia italiana su Windows
 
