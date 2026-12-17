@@ -45,7 +45,29 @@ def exercise(browser, width, height, output, touch=False, reduced=False):
         return ink(800) > 1.15 * ink(500);
     }"""), "Heading weight not rendered"
     assert page.locator("main > section").evaluate_all(
-        "sections => sections.map(s => s.id)") == ["inizio-hero", "prova", "progetto"]
+        "sections => sections.map(s => s.id)") == ["inizio-hero", "prova", "confronto", "progetto"]
+    comparison = page.locator("#confronto")
+    assert page.locator('a[href="#confronto"]').is_visible()
+    assert comparison.get_by_role("heading", name="Perché OpenCorrect?").is_visible()
+    table = comparison.get_by_role("table")
+    assert table.get_by_role("columnheader").count() == 4
+    rows = table.locator("tbody tr")
+    assert rows.count() == 3
+    for index, terms in enumerate((("OpenCorrect", "Gratis", "Sì", "computer"),
+                                   ("Grammarly", "Gratis", "Pro", "No", "cloud"),
+                                   ("LanguageTool", "Mac", "Premium", "avanzati", "cloud"))):
+        row = rows.nth(index)
+        assert row.get_by_role("rowheader").is_visible()
+        assert all(term in row.inner_text() for term in terms), row.inner_text()
+    for source in ("https://www.grammarly.com/plans",
+                   "https://support.grammarly.com/hc/en-us/articles/19812297751053-Get-started-with-Grammarly",
+                   "https://languagetool.org/it/premium",
+                   "https://languagetool.org/mac-desktop",
+                   "https://dev.languagetool.org/http-server"):
+        assert comparison.locator(f'a[href="{source}"]').is_visible()
+    assert "server locale" in comparison.inner_text()
+    assert "un caffe" in comparison.inner_text() and "un caffè" in comparison.inner_text()
+    assert table.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     author = page.locator("#autore")
     assert "Gabriele Pettenò" in author.inner_text()
     for profile in ("https://github.com/gabrielepetteno", "https://www.linkedin.com/in/gabrielepetteno/"):
@@ -157,6 +179,9 @@ def exercise(browser, width, height, output, touch=False, reduced=False):
         button.click()
         assert not question.locator("p").is_visible()
     check(2, fixed + "?")
+    activate('a[href="#confronto"]')
+    assert page.url.endswith("#confronto")
+    page.wait_for_function("Math.abs(document.getElementById('confronto').getBoundingClientRect().top) < 2")
     activate('footer a[href="#inizio"]')
     assert page.url.endswith("#inizio")
     assert not errors, errors

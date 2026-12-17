@@ -4,12 +4,15 @@ Visita [OpenCorrect su GitHub Pages](https://gabrielepetteno.github.io/OpenCorre
 
 - La prima sezione presenta il correttore e scarica le due edizioni desktop della Preview 4 da GitHub. **Guida** apre le istruzioni per la piattaforma scelta. Per le istruzioni complete vedi [Installazione](https://github.com/gabrielepetteno/OpenCorrect/blob/main/docs/INSTALL.it.md).
 - La seconda sezione simula una correzione su una frase predefinita. Premi **Spazio**, poi **Esc** e seleziona **caffè?**. Puoi usare la tastiera, il mouse o il tocco. Non è un editor libero e non esegue il motore nativo.
-- Sotto la demo trovi la scheda di Gabriele Pettenò, i link a GitHub e LinkedIn, le domande frequenti e il collegamento per le segnalazioni pubbliche.
+- [Perché OpenCorrect?](https://gabrielepetteno.github.io/OpenCorrect/#confronto) confronta costo, uso offline ed elaborazione con Grammarly e LanguageTool per Mac. La prova in modalità aereo richiede l’app installata e attiva. Segue l’esempio di `tests/writing_tests.cpp`.
+- Dopo il confronto trovi la scheda di Gabriele Pettenò, i link a GitHub e LinkedIn, le domande frequenti e il collegamento per le segnalazioni pubbliche.
 - La pagina non legge documenti né salva testo, preferenze o statistiche. Per scaricare i pacchetti o seguire i collegamenti a GitHub serve una connessione.
 
 La grafica usa un’illustrazione originale e tre pesi di [Outfit](https://fontsource.org/fonts/outfit) ospitati localmente, con [licenza OFL](assets/OFL.txt).
 
 ## Manutenzione
+
+Per aggiornare il confronto, riapri le fonti ufficiali collegate nella tabella e nella nota. Verifica sia i piani gratuiti e a pagamento sia i requisiti di rete. Distingui il server locale opzionale di LanguageTool dall’app per Mac. Aggiorna la data della verifica in `index.html` e, se cambiano le fonti, i collegamenti attesi in `tests/landing.py`.
 
 Gli URL della Preview 4 sono espliciti. Quando esce una nuova versione, allinea i collegamenti in `index.html` agli allegati pubblicati e ai nomi verificati in [test_release.py](https://github.com/gabrielepetteno/OpenCorrect/blob/main/tests/test_release.py). Verifica anche le piattaforme supportate e le istruzioni. Il sito non controlla gli aggiornamenti dell’app.
 
