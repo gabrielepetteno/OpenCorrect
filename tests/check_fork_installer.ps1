@@ -6,7 +6,7 @@ if (-not (Test-Path -LiteralPath $file)) {
 }
 $text = Get-Content -LiteralPath $file -Raw
 $checks = @{
-    'preview version' = '(?m)^AppVersion=2\.0\.0-preview\s*$'
+    'preview version' = '(?m)^AppVersion=2\.0\.0-preview\.2\s*$'
     'exclude local corpus model' = 'Excludes: "it_IT_context\.bin"'
     'fork AppId' = '(?m)^AppId=\{\{F26B229F-268D-4D13-8F6B-113BB912852D\}\s*$'
     'protected Program Files location' = '(?m)^DefaultDirName=\{autopf\}\\CorrettoreItaliano\s*$'

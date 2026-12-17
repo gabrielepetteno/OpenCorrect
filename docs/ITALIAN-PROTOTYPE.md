@@ -2,7 +2,7 @@
 
 ## OpenCorrect 2.0 preview
 
-The [free Windows x64 preview](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview) includes the native tray and text service. For an isolated editor, run `scripts/preview.cmd` after building the panel. It passes
+The [Windows x64 package](INSTALL.md#windows) in the joint [Windows and macOS release](../README.md) includes the native tray and text service. For an isolated editor, run `scripts/preview.cmd` after building the panel. It passes
 `--white-preview`, so changing settings in the window leaves the installed service alone.
 Close the window to end the trial. A normal panel launch can change startup and appearance.
 
@@ -103,15 +103,15 @@ sentence samples, not estimates of accuracy on personal or professional text.
 The local run passed 1,101 native checks including model presence and personal memory, Python's
 synthetic training fixture, the installer checks and both WPF check modes.
 Inno Setup compiled the preview package. The workflow now builds and tests
-the fork without invoking the blocked upstream installer scripts. GitHub-hosted
-execution is unverified. Keep automatic switching off for everyday Italian
+the fork without invoking the blocked upstream installer scripts. See the [Windows build history](https://github.com/gabrielepetteno/OpenCorrect/actions/workflows/build.yml)
+and [Mac build history](https://github.com/gabrielepetteno/OpenCorrect/actions/workflows/macos.yml). Keep automatic switching off for everyday Italian
 until live host tests cover fast typing, paste, focus changes, multilingual
 sentences and punctuation. Test installation, mapped DLL upgrades, rollback,
 uninstall and signing separately. There is no stable 2.0 release yet.
 
 ## Historical prototype notes
 
-This work is not an installable release. The fork uses distinct service
+These notes describe the earlier development prototype. The fork uses distinct service
 and profile identifiers, product name and user-data paths; its upstream
 update channel is disabled. The inherited installers and registration
 scripts are intentionally blocked while isolation is reviewed. Do not

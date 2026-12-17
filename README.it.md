@@ -1,66 +1,63 @@
 # OpenCorrect
 
-**Mac con chip Apple** · [Anteprima nativa per macOS 27 e istruzioni di prova](macos/README.md). L’installer qui sotto è per Windows.
+**Correttore italiano gratuito e open source per Windows e macOS.** Corregge gli errori, completa le parole e suggerisce come continuare la frase. Funziona offline.
 
-**Correttore automatico italiano per Windows con completamento delle parole e scrittura predittiva offline.**
+[English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
-OpenCorrect è un fork indipendente di [TapCorrect](https://github.com/tapcorrect/TapCorrect), creato da Arthur Engelmann. [Gabriele Pettenò](https://github.com/gabrielepetteno) cura il fork e il supporto alla lingua italiana.
+Scrivi `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Dopo `Buona ` puoi scegliere **giornata**, **serata** o **fortuna**. Il motore lavora sul dispositivo senza account, chiavi API o servizi cloud.
 
-[English](README.md) · [Confronto con altri progetti](docs/COMPARISON.md) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
+## Scarica OpenCorrect 2.0 Preview 2
 
-**[Scarica gratis OpenCorrect 2.0 Preview per Windows x64](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview)**
+| Sistema | Download | Prima di installare |
+| --- | --- | --- |
+| Windows 10 o 11 x64 | [Installer per Windows (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore e una nuova installazione. [Guida Windows](docs/INSTALL.it.md#windows) |
+| macOS 27 con chip Apple | [Sorgente di input per Mac (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
 
-L’installer sperimentale è privo di firma digitale, richiede i permessi di amministratore e accetta solo nuove installazioni. Verifica il download con `SHA256SUMS.txt`. Avvia OpenCorrect dal menu Start. Dall’icona accanto all’orologio apri le impostazioni, scegli **Italiano** e attiva la barra e **Completa con Spazio**. Riapri l’editor.
+[SHA256SUMS.txt](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica) · [Prima anteprima Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview)
 
-| Tema chiaro | Tema notte |
+Entrambi i pacchetti sono sperimentali. I test su Mac sono stati eseguiti con macOS 27.0.1. La prova interattiva su macOS 27.3 resta da fare. La compatibilità varia da un editor all’altro.
+
+| Windows · Tema chiaro | Windows · Tema notte |
 | :---: | :---: |
-| ![Barra bianca di OpenCorrect](docs/images/Barra-Bianca.png) | ![Barra scura di OpenCorrect](docs/images/Barra-Notte.png) |
+| ![Barra chiara](docs/images/Barra-Bianca.png) | ![Barra scura](docs/images/Barra-Notte.png) |
 
 ## Come si scrive
 
 | Azione | Risultato previsto |
 | --- | --- |
-| Digita `perche` e premi Spazio | Corregge l’accento in `perché`. |
-| Digita `voglio anch` e premi Spazio con il suggerimento evidenziato | Completa `voglio anche`. |
-| Digita `buona ` | Puoi scegliere con un clic tra `serata`, `giornata` e `fortuna`. |
-| Premi Esc subito dopo una correzione | Ripristina la parola originale. |
-| Premi Backspace dopo il completamento | Cancella lo spazio e conserva la parola. |
-| Digita un punto o una virgola dopo il completamento | Il segno sostituisce lo spazio finale. |
+| Digita `1 perche` e premi Spazio | Corregge l’accento in `1 perché`. |
+| Scrivi `Oggi è una splendida giorn` | Propone **giornata**. Spazio accetta il suggerimento centrale attivo. |
+| Premi Esc subito dopo una correzione automatica | Ripristina la parola originale. |
+| Premi Backspace dopo un completamento | Cancella lo spazio e conserva la parola scelta. |
+| Digita un punto dopo il completamento con Spazio | Il punto prende il posto dello spazio finale. |
+| Seleziona una parola successiva | Un clic la inserisce. Spazio da solo lascia invariate le proposte. |
 
-Il motore usa un elenco di 120.000 voci e un secondo dizionario per proteggere le forme valide, comprese parole come `immobilizzo` e `riscrivilo`. Considera la parola precedente e le parole del dizionario usate almeno tre volte nella sessione. La versione 2.0 in anteprima può usare le ultime due parole per suggerire quella successiva. Il modello statistico italiano è incluso e funziona offline. Senza il modello resta disponibile una lista di espressioni comuni. [Procedura e risultati](docs/ITALIAN-PROTOTYPE.md#opencorrect-20-preview).
+Il motore condiviso usa un elenco di 120.000 voci italiane, un dizionario di forme valide e un modello locale che considera fino a due parole precedenti. [Come funziona e risultati dei test](docs/ITALIAN-PROTOTYPE.md).
+
+## Cosa cambia tra Windows e Mac
+
+| | Windows | macOS |
+| --- | --- | --- |
+| Integrazione | Servizio di testo Windows e icona accanto all’orologio | Sorgente di input selezionabile |
+| Impostazioni | Icona di OpenCorrect → Generale | Menu di input → Impostazioni OpenCorrect… |
+| Aspetto | Temi, evidenziazione, dimensione del testo e opacità | Barra nativa AppKit con aspetto di sistema |
+| Lingue | Italiano, inglese, tedesco e spagnolo | Italiano |
+| Attivazione | Avvio automatico facoltativo all’accesso | Selezione dal menu di input |
 
 ## Memoria personale
 
-Apri **Generale → Memoria personale** dall’icona accanto all’orologio. La funzione è facoltativa e parte disattivata nelle nuove installazioni.
+È facoltativa e parte disattivata nelle nuove installazioni. Puoi attivarla dalle impostazioni di OpenCorrect.
 
-- Annulla due volte con **Esc** la stessa sostituzione. Da quel momento resta un suggerimento da scegliere a mano.
-- Se scegli due volte la stessa parola dopo una parola specifica, può salire al primo posto fra le tre proposte disponibili.
+- Se annulli due volte la stessa sostituzione con **Esc**, rimane disponibile come suggerimento da selezionare a mano.
+- Due scelte ripetute dopo la stessa parola possono portare al primo posto una delle tre proposte.
 - Dopo tre usi dello stesso segno dopo una parola riconosciuta, la barra può proportelo a destra. Lo inserisci con un clic.
 
-Fino a 256 preferenze restano sul PC dopo il riavvio sotto forma di identificativi e contatori. La memoria non archivia le frasi. Gli identificativi non sono cifrati. Disattivare la funzione conserva le preferenze. **Azzera memoria personale** le cancella, lasciando intatto il dizionario delle parole apprese.
+Fino a 256 preferenze restano sul singolo dispositivo come identificativi e contatori. Gli identificativi non sono cifrati. La memoria non archivia le frasi e non si sincronizza tra Windows e Mac. [Come disattivarla o azzerarla](docs/INSTALL.it.md#memoria).
 
-## Prova locale su Windows x64
+## Compilazione e progetto
 
-Versione sperimentale per sviluppatori. Servono PowerShell 7, Visual Studio 2022 con sviluppo desktop C++, CMake e Ninja, e .NET SDK 10. Apri PowerShell come utente normale.
+Per compilare i sorgenti della release esegui `git clone --branch v2.0.0-preview.2 https://github.com/gabrielepetteno/OpenCorrect.git` e apri la cartella OpenCorrect. Su Windows segui [i passaggi per l’editor di prova](README.md#try-the-preview). Su Mac esegui `bash macos/build.sh` con Xcode 27 e gli strumenti da riga di comando. [Guida tecnica Mac](macos/README.md).
 
-```powershell
-git clone https://github.com/gabrielepetteno/OpenCorrect.git
-cd OpenCorrect
-pwsh -NoProfile -File scripts/build.ps1 -Config Release
-dotnet build src/panel/OpenCorrect.csproj -c Release -o build/panel
-.\build\panel\OpenCorrect.Settings.exe --white-preview
-```
+[Gabriele Pettenò](https://github.com/gabrielepetteno) cura OpenCorrect, fork indipendente di [TapCorrect](https://github.com/tapcorrect/TapCorrect) di Arthur Engelmann. Il progetto originale fornisce il motore, il servizio Windows, la barra e il supporto a inglese, tedesco e spagnolo. OpenCorrect aggiunge la scrittura predittiva italiana, le preferenze personali e la sorgente di input per Mac.
 
-Dopo la compilazione puoi riaprire l’anteprima con [scripts/preview.cmd](scripts/preview.cmd). Scrivi nel campo **Prova di scrittura**. Questa modalità lascia invariate le impostazioni del PC. [Dettagli sul pannello](src/panel/README.md).
-
-## Cosa cambia rispetto a TapCorrect
-
-Il progetto originale fornisce il motore, la barra, il servizio di testo Windows e il supporto a inglese, tedesco e spagnolo. OpenCorrect aggiunge l’italiano, nuove regole di completamento, suggerimenti dopo lo spazio, temi e un pannello WPF sperimentale.
-
-La previsione funziona sul PC senza account o servizi AI esterni. I contatori di frequenza della sessione restano in memoria. La funzione separata per le parole apprese può salvarle sul disco.
-
-**Limiti attuali.** Per provare l’italiano scegli Italiano e disattiva il rilevamento automatico della lingua. Il passaggio automatico dall’inglese è migliorato nei test sul motore, ma richiede ancora prove nelle applicazioni Windows. La compatibilità cambia tra applicazioni. Non è disponibile un installer stabile. Evita la registrazione manuale della DLL e gli installer del progetto originale. [Test e limiti noti](docs/ITALIAN-PROTOTYPE.md).
-
-Per contribuire, [apri una segnalazione](https://github.com/gabrielepetteno/OpenCorrect/issues/new) con una frase inventata, l’app usata, i tasti premuti e il risultato atteso. Evita dati personali.
-
-Codice [GPL-3.0](LICENSE). [Fonti e licenze dei dizionari](THIRD_PARTY_NOTICES.md).
+[Confronto per Windows](docs/COMPARISON.md) · [Contributi](CONTRIBUTING.md) · [Sicurezza](SECURITY.md) · [Codice GPL-3.0](LICENSE) · [Fonti e licenze dei dati](THIRD_PARTY_NOTICES.md)

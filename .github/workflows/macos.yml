@@ -17,14 +17,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Build and verify Italian input source
-        run: bash macos/build.sh
+        run: |
+          python3 -B tests/test_release.py
+          bash macos/build.sh
       - name: Test registration of the packaged input method on the disposable Mac
         run: |
           set -euo pipefail
           target="$HOME/Library/Input Methods"
           mkdir -p "$target"
           test ! -e "$target/OpenCorrect.app"
-          ditto -x -k dist/OpenCorrect-macOS-arm64-preview.zip "$target"
+          ditto -x -k dist/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip "$target"
           codesign --verify --strict "$target/OpenCorrect.app"
           xcrun clang++ -std=c++20 -fobjc-arc tests/mac_registration.mm -framework Carbon -framework Foundation -o "$RUNNER_TEMP/check-source"
           "$RUNNER_TEMP/check-source" "$target/OpenCorrect.app"
@@ -34,5 +36,5 @@ jobs:
           name: OpenCorrect-macOS-arm64
           if-no-files-found: error
           path: |
-            dist/OpenCorrect-macOS-arm64-preview.zip
-            dist/OpenCorrect-macOS-arm64-preview.zip.sha256
+            dist/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
+            dist/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip.sha256

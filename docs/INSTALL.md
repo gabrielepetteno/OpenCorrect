@@ -1,0 +1,63 @@
+# Install OpenCorrect 2.0 Preview 2
+
+[Italiano](INSTALL.it.md) · [Download both platforms](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Features](../README.md)
+
+Choose **one** package for the computer you use. GitHub’s automatically generated source archives are for developers. The Windows installer and Mac ZIP already contain the Italian model.
+
+## Verification
+
+Download `SHA256SUMS.txt` from the same release. From the directory containing both files, run the command for your platform.
+
+Windows PowerShell
+
+```powershell
+(Get-FileHash .\OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe -Algorithm SHA256).Hash
+Get-Content .\SHA256SUMS.txt
+```
+
+Mac Terminal
+
+```bash
+shasum -a 256 OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
+cat SHA256SUMS.txt
+```
+
+Compare all 64 hexadecimal characters with the line for your filename, ignoring letter case. Stop if they differ. Matching hashes verify the bytes against the manifest. They do not authenticate a publisher.
+
+## Windows
+
+1. Use Windows 10 or 11 x64. The installer is unsigned and requests administrator approval. Check that you trust the source before opening it.
+2. **Existing installation** — Setup stops if the `CorrettoreItaliano` installation folder already exists. If you want to keep your current setup, stop here. To replace it, save work, close editors, exit the tray app and uninstall the previous version via Settings → Apps. Restart if Windows asks. If the folder remains, stop and report it. Avoid manual DLL replacement or registration.
+3. Run the new installer. Launch **OpenCorrect (sperimentale)** from Start. Open settings from the notification area. Turn on **Enabled**, **Show the bar** and **Completa con Spazio**. Select **Italiano**. For a first test, disable automatic language switching. **Start with Windows** is optional.
+4. Reopen the target editor. The text service loads into individual applications. Processes that were already running may retain an older service until fully closed.
+
+To pause, switch off **Enabled**. To remove the app, exit OpenCorrect, close editors and uninstall through Windows Settings. For rollback, use the [previous release](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview) after a clean uninstall. Keep any personal vocabulary private.
+
+## macOS
+
+1. Use macOS 27 on Apple silicon. The ZIP contains a native input method with an ad hoc signature. It has no Developer ID signature or Apple notarization. If macOS blocks it, leave protections enabled. You can [build from source](../README.md#try-the-preview) with Xcode 27 on a Mac.
+2. Extract **OpenCorrect.app**. In Finder press **Shift–Command–G**, enter `~/Library/Input Methods/` and move the app there. Create the folder in your user Library if missing. If replacing a test copy, switch back to your usual keyboard first and keep the old app outside this folder.
+3. Save your work, sign out and back in. In System Settings → Keyboard → Text Input → Edit, choose **+** and add **OpenCorrect Italiano**. Keep your regular keyboard available.
+4. Select OpenCorrect in the input menu. Open **Impostazioni OpenCorrect…** from that menu. Enable correction, the bar and completion with Space. A standalone window is not expected when you double-click the app.
+
+To pause, select your usual input source. To uninstall, switch away, remove OpenCorrect from the input list, move only its app out of Input Methods and sign out and back in. To roll back, restore your previous copy before signing back in.
+
+## First test
+
+In a new document in Notepad or TextEdit, temporarily disable the editor’s own autocorrection to isolate the test. Type `voglio anch` by hand. Press **Space** with **anche** highlighted. Try **Esc** immediately afterward. Repeat and use a period instead. Then type `Buona ` and click **giornata**. Restore your editor’s settings afterward.
+
+## Memory
+
+Choose **General → Personal memory** on Windows or **Impostazioni OpenCorrect… → Memoria personale** on Mac. This setting starts off on fresh profiles. Disabling it preserves the counters. Use **Reset personal memory** or **Azzera memoria…** to clear them before removing the app. Windows learned words are managed separately. [Privacy details](../SECURITY.md#personal-memory).
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| The bar never appears | Check the active language, bar and completion settings. Reopen the app or switch to the correct input source. Try a simple text editor first. |
+| The Mac source is missing | Check the unzipped app location, then sign out and back in. Verify the chip type and macOS version. |
+| Corrections appear twice | Check the editor’s built-in correction and other typing assistants. Test one at a time. |
+| Space leaves a word untouched | Space accepts an active center suggestion. Passive and next-word proposals require a click. |
+| Only one app is affected | Some fields restrict reading or replacing text. Use your normal keyboard for unsupported fields. |
+
+[Report a problem](https://github.com/gabrielepetteno/OpenCorrect/issues/new) with OS version, editor, keyboard layout, release, exact keys and a made-up example. Keep passwords, logs and personal text out of public issues.

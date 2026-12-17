@@ -34,7 +34,7 @@ codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --verbose=2 "$app"
 "$bin" --check
 mkdir -p dist
-bundle=OpenCorrect-macOS-arm64-preview.zip
+bundle=OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
 ditto -c -k --keepParent "$app" "dist/$bundle"
 (cd dist && shasum -a 256 "$bundle" > "$bundle.sha256" && shasum -a 256 -c "$bundle.sha256")
 echo "Built $app"

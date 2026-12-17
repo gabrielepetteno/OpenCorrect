@@ -3,9 +3,11 @@
 Anteprima per Apple Silicon, macOS 27. Obiettivo di prova: macOS 27.3.
 È una sorgente di input di macOS. Funziona solo quando viene selezionata e il campo di testo supporta le operazioni richieste.
 
+Per il pacchetto già compilato usa [la guida di installazione](../docs/INSTALL.it.md#macos) o [le istruzioni in inglese](../docs/INSTALL.md#macos). Il codice qui sotto serve a chi vuole compilare l’app sul proprio Mac.
+
 ## Prova locale
 
-1. Su un Mac con Xcode 27 e gli strumenti da riga di comando, esegui `bash macos/build.sh` dalla radice del progetto. La procedura compila, esegue i test e crea `dist/OpenCorrect-macOS-arm64-preview.zip` e il file SHA-256. Non attiva la sorgente.
+1. Su un Mac con Xcode 27 e gli strumenti da riga di comando, esegui `bash macos/build.sh` dalla radice del progetto. La procedura compila, esegue i test e crea `dist/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip` e il file SHA-256. Non attiva la sorgente.
 2. Estrai lo ZIP. Sposta **OpenCorrect.app** nella cartella utente `~/Library/Input Methods/` dal Finder (Vai → Vai alla cartella). Se esiste già una copia, conserva quella precedente separatamente. La firma ad hoc non identifica uno sviluppatore verificato. Se Gatekeeper blocca il pacchetto scaricato, usa la compilazione locale. Lascia attive le protezioni di macOS.
 3. Esci e rientra nell'account Mac dopo aver salvato il lavoro. In **Impostazioni di Sistema → Tastiera → Inserimento testo → Modifica** aggiungi OpenCorrect Italiano con **+**. Mantieni disponibile anche la tastiera abituale. Seleziona OpenCorrect dal menu di input.
 4. Dal menu di input apri **Impostazioni OpenCorrect…**. Puoi attivare correzioni, barra dei suggerimenti, completamento con Spazio e memoria personale. Per disattivare subito il servizio passa alla tastiera originale.

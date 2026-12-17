@@ -12,9 +12,10 @@
 ## Where to inspect the differences
 
 - [Italian dictionary build](../tools/dictionaries/build_it_IT.ps1) and [data credits](../THIRD_PARTY_NOTICES.md)
-- [Optional offline next-word index](../src/prediction/italian_context.cpp) and [local trainer](../tools/dictionaries/build_context.py)
+- [Bundled offline next-word index](../src/prediction/italian_context.cpp) and [local trainer](../tools/dictionaries/build_context.py)
 - [Ranking and next-word rules](../src/prediction/suggestion_engine.cpp) and [regression cases](../tests/prediction_tests.cpp)
 - [Caret edits and key handling](../src/tip/text_service.cpp)
+- [Mac input method](../macos/README.md) and [AppKit integration tests](../tests/mac_client.mm)
 - [Windows suggestion bar](../src/ui/candidate_window.cpp) and [experimental settings](../src/panel/README.md)
 
 Offline operation and the original suggestion bar are inherited strengths. OpenCorrect's Italian rules are experimental. See [the audit](ITALIAN-PROTOTYPE.md) before evaluating it for everyday use.

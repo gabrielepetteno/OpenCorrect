@@ -1,8 +1,8 @@
-name: OpenCorrect checks
+name: OpenCorrect Windows
 
 on:
   push:
-    branches: [main]
+    branches: [feat/macos, main]
   pull_request:
   workflow_dispatch:
 
@@ -41,3 +41,27 @@ jobs:
           dotnet OpenCorrect.Settings.dll --check --white-preview
           if ($LASTEXITCODE -ne 0) { throw (Get-Content esito.txt -Raw) }
           Get-Content esito.txt
+
+      - name: Check release metadata and build the x64 installer
+        shell: pwsh
+        run: |
+          python -B tests/test_release.py
+          if ($LASTEXITCODE) { throw 'Inconsistent release metadata' }
+          $compiler = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path -LiteralPath $compiler)) {
+            $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source
+          }
+          & $compiler /Q packaging/CorrettoreItaliano.iss
+          if ($LASTEXITCODE) { throw 'Inno Setup failed' }
+          $setup = Get-Item 'dist/OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe'
+          if ($setup.VersionInfo.FileVersionRaw.ToString() -ne '2.0.0.2') {
+            throw 'Unexpected installer version'
+          }
+          (Get-FileHash $setup.FullName).Hash
+
+      - name: Save unsigned Windows preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OpenCorrect-Windows-x64
+          if-no-files-found: error
+          path: dist/OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe
