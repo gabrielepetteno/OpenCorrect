@@ -20,6 +20,8 @@ int main(int argc, char **argv)
     auto show = [&](std::wstring text, bool mobile = true) {
         s.update(engine, memory, text, text.size(), mobile);
     };
+    s.update(engine, memory, L"anch", 120, true);
+    check(!s.active && s.labels[1].empty(), "do not replace partial words on truncated reads");
     show(L"voglio anch");
     check(s.labels[1] == L"anche" && s.active, "center");
     check(!s.matches(L"voglio anca", 11) && !s.matches(L"voglio anch", 15), "stale snapshot");

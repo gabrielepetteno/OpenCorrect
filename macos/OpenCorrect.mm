@@ -88,7 +88,7 @@ static bool snapshot(id<IMKTextInput> client, std::wstring &text, NSUInteger &po
     text.replace(text.size()-e.remove,e.remove,e.insert);
     if (text.size()>96) text.erase(0,text.size()-96);
     std::wstring actual;
-    if (!snapshot(client,actual,cursor) || cursor != pos-e.remove+value.length || actual != text)
+    if (!snapshot(client,actual,cursor) || cursor != pos-e.remove+value.length || !actual.ends_with(text))
         return YES;
     if (e.learn && [prefs boolForKey:@"Personal"]) {
         profile.Add(e.learn);
@@ -310,7 +310,7 @@ static OCPreferences *settings;
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
     BOOL handled = NO;
     @try {
-        if (event.type != NSEventTypeKeyDown ||
+        if (event.type != NSEventTypeKeyDown || [NSApp.keyWindow isEqual:settings.panel] ||
             (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl |
                                     NSEventModifierFlagOption | NSEventModifierFlagFunction)) ||
             IsSecureEventInputEnabled() || event.characters.length != 1) {
@@ -337,13 +337,6 @@ int main(int argc, char **argv) {
         NSBundle *bundle = NSBundle.mainBundle;
         NSString *dir = [bundle.resourcePath stringByAppendingString:@"/dictionaries/"];
         if (!engine.Load(Utf8ToWide(dir.fileSystemRepresentation),L"it_IT")) return 1;
-        if (argc == 2 && !strcmp(argv[1],"--check")) {
-            OCBar *bar = [OCBar new];
-            auto words = engine.NextItalian(L"Abbiamo ");
-            if (bar.choices.segmentCount != 3 || words.empty() || words.front() != L"bisogno") return 2;
-            puts("PASS: AppKit suggestion panel and bundled Italian model");
-            return 0;
-        }
         prefs = NSUserDefaults.standardUserDefaults;
         configure();
         settings = [OCPreferences new];
@@ -351,6 +344,13 @@ int main(int argc, char **argv) {
             [[IMKServer alloc] initWithName:[bundle objectForInfoDictionaryKey:@"InputMethodConnectionName"]
                           bundleIdentifier:bundle.bundleIdentifier];
         if (!server) return 3;
+        if (argc == 2 && !strcmp(argv[1],"--check")) {
+            OCBar *bar = [OCBar new];
+            auto words = engine.NextItalian(L"Abbiamo ");
+            if (bar.choices.segmentCount != 3 || words.empty() || words.front() != L"bisogno") return 2;
+            puts("PASS: IMKServer, AppKit suggestion panel and bundled Italian model");
+            return 0;
+        }
         [NSApp run];
     }
     return 0;

@@ -37,6 +37,8 @@ namespace MacTyping
             before = std::move(text);
             caret = position;
             offer = engine.Suggest(before, caret == before.size(), mobile);
+            // The context window may start halfway through a long token.
+            if (caret > before.size() && offer.wordStart == 0 && !offer.word.empty()) return;
             profile.Protect(offer);
             if (!offer.word.empty() && before.ends_with(offer.word)) {
                 if (!offer.middle.empty() || !offer.right.empty())

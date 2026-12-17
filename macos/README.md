@@ -25,6 +25,6 @@ Usa un nuovo documento in TextEdit con le correzioni automatiche dell'editor dis
 
 Il motore elabora localmente una finestra di massimo 96 unità UTF-16 prima del cursore. Non usa gli appunti o un monitor globale. La memoria facoltativa conserva negli UserDefaults fino a 256 coppie di identificativi hash e contatori, senza salvare le frasi. Gli hash non sono cifrati. Disattivare la memoria conserva i dati, azzerarla rimuove il profilo. Nessuna sincronizzazione con Windows.
 
-I test automatici controllano il motore, un client simulato e il pacchetto. Il funzionamento in applicazioni reali, il menu di input, il layout e l'attivazione dopo il login richiedono una sessione grafica interattiva. Il porting è solo in italiano. Le opzioni avanzate e i temi Windows restano separati.
+I test automatici controllano il motore, un client simulato, un editor NSTextView e il pacchetto. Il workflow su un Mac temporaneo verifica anche la registrazione della sorgente senza selezionarla. La prima compilazione su GitHub ha usato macOS 27.0.1 e Xcode 27.1. Il funzionamento in applicazioni reali, il menu di input, il layout e l'attivazione dopo il login richiedono una sessione grafica interattiva. Il porting è solo in italiano. Le opzioni avanzate e i temi Windows restano separati.
 
 [Codice GPL-3.0](../LICENSE) · [Dati e licenze](../THIRD_PARTY_NOTICES.md) · [InputMethodKit](https://developer.apple.com/documentation/inputmethodkit)
