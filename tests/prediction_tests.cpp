@@ -1293,16 +1293,25 @@ static void TestShortcuts()
     Check(L"tray keeps existing translations", std::wstring_view(TrayLanguages::Name(Lang::Italian, LANG_GERMAN)) == L"Italienisch" &&
         std::wstring_view(TrayLanguages::Name(Lang::Italian, LANG_ENGLISH)) == L"Italian");
     const std::vector<std::wstring> next{L"giornata", L"serata", L"fortuna"};
-    Check(L"Tab accepts a central completion", TabChoice(true,true,0,L"anch",L"anche",{}) == L"anche");
-    Check(L"Tab accepts the first ranked next word", TabChoice(true,true,0,L"",L"",next) == L"giornata");
-    Check(L"Tab needs a usable central word", TabChoice(true,true,0,L"ciao",L"ciao",{}).empty() &&
-        TabChoice(true,true,0,L"ciao",L"",next).empty() && TabChoice(true,true,0,L"",L"",{}).empty());
-    Check(L"Tab respects opt out and hidden or dismissed bars",
-        TabChoice(false,true,0,L"",L"",next).empty() && TabChoice(true,false,0,L"anch",L"anche",{}).empty());
-    Check(L"modified Tab stays with host", TabChoice(true,true,MOD_SHIFT,L"",L"",next).empty() &&
-        TabChoice(true,true,MOD_CONTROL,L"anch",L"anche",{}).empty() &&
-        TabChoice(true,true,MOD_ALT,L"",L"",next).empty() && TabChoice(true,true,MOD_WIN,L"",L"",next).empty());
-    Check(L"Tab skips empty next middle", TabChoice(true,true,0,L"",L"",{L"",L"other",L""}).empty());
+    Check(L"click accepts the displayed completion", ClickChoice(1,L"anch",L"anche",L"ancora",{}) == L"anche");
+    Check(L"click accepts the first ranked next word", ClickChoice(1,L"",L"",L"",next) == L"giornata");
+    Check(L"click keeps typed text or takes the right proposal",
+        ClickChoice(0,L"anch",L"anche",L"ancora",{}) == L"anch" && ClickChoice(2,L"anch",L"anche",L"ancora",{}) == L"ancora");
+    Check(L"click needs a usable central word", ClickChoice(1,L"ciao",L"",L"",next).empty() &&
+        ClickChoice(1,L"",L"",L"",{}).empty());
+    Check(L"click skips absent or invalid slots", ClickChoice(-1,L"",L"",L"",next).empty() &&
+        ClickChoice(3,L"",L"",L"",next).empty() && ClickChoice(1,L"",L"",L"",{L"",L"other",L""}).empty());
+    Check(L"click preserves the bar order for next words",
+        ClickChoice(0,L"",L"",L"",next) == next[1] && ClickChoice(2,L"",L"",L"",next) == next[2]);
+    for (auto action : {Action::TakeRight, Action::Keep, Action::ToggleEnabled, Action::SwitchLanguage})
+    {
+        for (UINT modifiers : {0, MOD_SHIFT, MOD_CONTROL, MOD_CONTROL | MOD_SHIFT, MOD_ALT})
+        {
+            const Key tab{VK_TAB, modifiers};
+            Check(L"navigation: Tab cannot be assigned even with modifiers", Check(action, tab) == Problem::Reserved);
+            Check(L"navigation: legacy Tab bindings fall back to defaults", Unpack(Pack(tab), action) == Default(action));
+        }
+    }
     Key ctrlTap{ VK_CONTROL, 0 };
     Key shiftTap{ VK_SHIFT, 0 };
     Key ctrlShiftQ{ 'Q', MOD_CONTROL | MOD_SHIFT };

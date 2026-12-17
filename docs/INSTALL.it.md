@@ -52,13 +52,13 @@ Per una pausa torna alla tastiera abituale. Per disinstallare, passa a un’altr
 
 Apri un documento vuoto in Blocco note o TextEdit. Per isolare la prova sospendi temporaneamente le correzioni dell’editor. Digita a mano `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Premi subito **Esc**. Ripeti la prova usando il punto al posto di Esc. Poi digita `Buona ` e scegli **giornata**. Ripristina le impostazioni dell’editor.
 
-### Accetta con Tab su Windows
+### Spazio e clic su Windows
 
-Apri **Impostazioni → Tasti → Accetta con Tab**. Se Tab è già assegnato a un’altra azione, cambia prima quella scorciatoia. L’opzione è disattivata nelle nuove installazioni.
+In **Impostazioni → Generale** attiva **Mostra la barra dei suggerimenti** e **Completa con Spazio**.
 
-- Digita `anch` e premi **Tab** quando al centro compare **anche**. OpenCorrect completa la parola e aggiunge uno spazio.
-- Dopo `Buona `, premi **Tab** per inserire la parola centrale della nuova barra. Il suggerimento dipende anche dalle preferenze personali.
-- Per usare il normale Tab con la barra visibile, premi **Esc** e poi **Tab**. Esc può prima annullare una correzione appena applicata. Quando la barra è nascosta o manca una proposta utile, Tab resta disponibile per l’app. **Shift+Tab** e **Ctrl+Tab** mantengono le loro funzioni.
+- Digita `anch` e premi **Spazio** quando **anche** è la proposta centrale attiva. OpenCorrect completa la parola e aggiunge uno spazio.
+- Dopo `Buona `, fai clic su una proposta per inserire la parola successiva. Puoi anche continuare a scrivere ignorando la barra.
+- **Tab**, **Maiusc+Tab** e **Ctrl+Tab** restano all’app. Le vecchie assegnazioni di Tab vengono ignorate. Per passare da un campo all’altro non serve chiudere la barra con Esc.
 
 ## Memoria
 

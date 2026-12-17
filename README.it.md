@@ -42,7 +42,7 @@ Il motore condiviso usa un elenco di 120.000 voci italiane, un dizionario di for
 | Impostazioni | Icona di OpenCorrect → Generale | Menu di input → Impostazioni OpenCorrect… |
 | Aspetto | Temi, evidenziazione, dimensione del testo e opacità | Barra nativa AppKit con aspetto di sistema |
 | Lingue | Italiano, inglese, tedesco e spagnolo | Italiano |
-| [Accetta con Tab](docs/INSTALL.it.md#accetta-con-tab-su-windows) | Facoltativo per completamenti e parole successive | Non disponibile |
+| [Spazio e clic](docs/INSTALL.it.md#spazio-e-clic-su-windows) | Tab resta disponibile per navigare tra i campi | Barra nativa con selezione tramite clic |
 | Attivazione | Avvio automatico facoltativo all’accesso | Selezione dal menu di input |
 
 ## Memoria personale

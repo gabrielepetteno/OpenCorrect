@@ -50,13 +50,13 @@ To pause, select your usual input source. To uninstall, switch away, remove Open
 
 In a new document in Notepad or TextEdit, temporarily disable the editor’s own autocorrection to isolate the test. Type `voglio anch` by hand. Press **Space** with **anche** highlighted. Try **Esc** immediately afterward. Repeat and use a period instead. Then type `Buona ` and click **giornata**. Restore your editor’s settings afterward.
 
-### Accept with Tab on Windows
+### Space and clicks on Windows
 
-Enable **Settings → Keys → Accept with Tab**. The switch defaults to off. If Tab already has an assignment, change that shortcut first.
+In **Settings → General**, turn on **Show the bar** and **Completa con Spazio**.
 
-- Type `anch` and press **Tab** when **anche** appears in the middle. OpenCorrect completes the word and adds a space.
-- After `Buona `, press **Tab** to insert the central next word and a space. Personal preferences can change the choice.
-- Press **Esc** to dismiss the bar before using Tab for navigation. Esc may first undo an immediate correction. A hidden bar or missing proposal leaves Tab to the app. **Shift+Tab** and **Ctrl+Tab** retain their usual behavior.
+- Type `anch` and press **Space** when **anche** is the active middle suggestion to complete it with one trailing space.
+- After `Buona `, click a suggestion to insert the next word or keep typing.
+- **Tab**, **Shift+Tab** and **Ctrl+Tab** stay with the app even with the bar visible. Old Tab assignments are ignored. No need to press Esc before moving between fields.
 
 ## Memory
 

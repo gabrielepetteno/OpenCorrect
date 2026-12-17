@@ -8,9 +8,9 @@
 // The keys the user can change (the settings window's "Keys" page): two the
 // bar listens to in every app (taking the right word, keeping the word as
 // typed), two global ones the tray registers (autocorrect on/off, switching
-// the language). Space always takes the middle and isn't one of them.
+// the language). Space accepts an active middle suggestion and isn't one of them.
 //
-// Saved in the registry (HKCU\Software\PredictiveInput), each as one DWORD;
+// Saved in the registry (HKCU\Software\CorrettoreItaliano), each as one DWORD;
 // the tray publishes the bar's two in shared memory (LanguageState::BarKeys).
 namespace Shortcuts
 {
@@ -34,9 +34,10 @@ namespace Shortcuts
         bool IsTap() const { return modifiers == 0 && (vk == VK_CONTROL || vk == VK_SHIFT); }
     };
 
-    // Current words use the middle slot. Next words are ranked best first.
-    std::wstring_view TabChoice(bool enabled, bool visible, UINT modifiers, std::wstring_view word,
-                                std::wstring_view middle, const std::vector<std::wstring> &next);
+    // Resolve a mouse click against the exact displayed slots. Tab belongs
+    // to the host app, including when reading shortcuts from older builds.
+    std::wstring_view ClickChoice(int index, std::wstring_view word, std::wstring_view middle,
+                                  std::wstring_view right, const std::vector<std::wstring> &next);
 
     Key Default(Action action);
 

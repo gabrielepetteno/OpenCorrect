@@ -332,9 +332,6 @@ namespace LanguageState
 
     unsigned BarStyle() { return ReadDwordFromRegistry(L"BarStyle", 12) % 27; }
     void WriteBarStyle(unsigned style) { WriteDwordToRegistry(L"BarStyle", style % 27); }
-    bool AcceptWithTab() { return ReadDwordFromRegistry(L"AcceptWithTab", 0) == 1; }
-    void WriteAcceptWithTab(bool on) { WriteDwordToRegistry(L"AcceptWithTab", on ? 1 : 0); }
-
     bool MobileCompletion() { return ReadDwordFromRegistry(L"MobileCompletion", 0) != 0; }
     void WriteMobileCompletion(bool on) { WriteDwordToRegistry(L"MobileCompletion", on ? 1 : 0); }
 

@@ -97,7 +97,7 @@ namespace
     // Allowed for the action at all (Check without the other actions).
     Shortcuts::Problem Allowed(Shortcuts::Action action, Shortcuts::Key key)
     {
-        if (key.vk == 0 || IsStandIn(key.vk))
+        if (key.vk == 0 || key.vk == VK_TAB || IsStandIn(key.vk))
             return Shortcuts::Problem::Reserved;
         if (key.modifiers == 0 && (key.vk == VK_MENU || key.vk == VK_LWIN || key.vk == VK_RWIN))
             return Shortcuts::Problem::NotATap;
@@ -173,12 +173,15 @@ namespace
 
 namespace Shortcuts
 {
-    std::wstring_view TabChoice(bool enabled, bool visible, UINT modifiers, std::wstring_view word,
-                                std::wstring_view middle, const std::vector<std::wstring> &next)
+    std::wstring_view ClickChoice(int index, std::wstring_view word, std::wstring_view middle,
+                                  std::wstring_view right, const std::vector<std::wstring> &next)
     {
-        if (!enabled || !visible || modifiers) return {};
-        if (word.empty()) return next.size() == 3 ? std::wstring_view(next.front()) : std::wstring_view{};
-        return middle != word ? middle : std::wstring_view{};
+        if (index < 0 || index > 2) return {};
+        if (!word.empty()) return index == 0 ? word : index == 1 ? middle : right;
+        if (next.size() != 3) return {};
+        // Ranked next words are displayed second, first, third.
+        constexpr int rank[] = {1, 0, 2};
+        return next[rank[index]];
     }
 
     Key Default(Action action)
@@ -205,7 +208,7 @@ namespace Shortcuts
         // key, in the app's thread, and asking the keyboard layout there
         // (TypesText) isn't for every key. The tray checks fully (Read).
         Key key{ value & 0xFFFF, (value >> 16) & (MOD_CONTROL | MOD_SHIFT | MOD_ALT) };
-        if (key.vk == 0 || IsStandIn(key.vk) || (IsModifierVk(key.vk) && !key.IsTap()))
+        if (key.vk == 0 || key.vk == VK_TAB || IsStandIn(key.vk) || (IsModifierVk(key.vk) && !key.IsTap()))
             return Default(action);
         return key;
     }

@@ -93,8 +93,6 @@ namespace LanguageState
     bool IsPopupVisible();
     unsigned BarStyle();
     void WriteBarStyle(unsigned style);
-    bool AcceptWithTab();
-    void WriteAcceptWithTab(bool on);
     bool MobileCompletion();
     void WriteMobileCompletion(bool on);
     bool IsShowPopupSetting();

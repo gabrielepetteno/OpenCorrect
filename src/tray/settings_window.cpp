@@ -76,7 +76,7 @@ namespace
         kIdShortcutAdd,
         kIdShortcutRemove,
         kIdShortcutRestore,
-        kIdAdaptive = 180, kIdResetMemory, kIdSequences, kIdTab,
+        kIdAdaptive = 180, kIdResetMemory, kIdSequences,
         kIdSwatchBase = 200,
         kIdKeyFieldBase = 300,
         kIdWrittenBase = 400,
@@ -184,7 +184,7 @@ namespace
         HWND control;
     };
     HWND g_resetMemory = nullptr;
-    Row g_rowTab, g_rowSequences, g_rowAdaptive, g_rowMobile, g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
+    Row g_rowSequences, g_rowAdaptive, g_rowMobile, g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
         g_rowDiagnostics, g_rowShortcuts;
 
     // The Keys page: a field per key (KeyFieldProc), the first one Space's,
@@ -447,9 +447,6 @@ namespace
             L"Scegli un colore diverso da Automatico per aumentare il contrasto.");
 
         // Keys
-        g_rowTab = MakeRow(kKeys, kIdTab, italianUi ? L"Accetta con Tab" : L"Accept with Tab",
-            italianUi ? L"Inserisce il suggerimento centrale e uno spazio. Esc chiude la barra."
-                : L"Insert the middle suggestion and a space. Esc dismisses the bar.");
         g_keysNote = Label(kKeys, Pick(L"Click a field, then press the new key. Esc cancels.",
             L"Feld anklicken, dann die neue Taste dr\x00FC" L"cken. Esc bricht ab.", L"Seleziona un campo e premi i nuovi tasti. Esc annulla."), true);
         const Shortcuts::Action actions[kKeyFieldCount] = { Shortcuts::Action::Count, Shortcuts::Action::TakeRight,
@@ -626,7 +623,6 @@ namespace
             Place(g_keyFields[i].field, kContentLeft + kContentWidth - kFieldWidth, y + 6, kFieldWidth, 32);
         }
         Place(g_keysMessage, kContentLeft, top + 28 + kKeyFieldCount * kKeyRow + 4, kContentWidth, 34);
-        PlaceRow(g_rowTab, top + 28 + kKeyFieldCount * kKeyRow + 86);
         Place(g_keysReset, kContentLeft, top + 28 + kKeyFieldCount * kKeyRow + 44, 220, 32);
 
         // The sort drop-down on its own line above the list, at the right.
@@ -956,7 +952,6 @@ namespace
         SetToggle(g_rowEnabled.control, LanguageState::IsEnabledSetting());
         SetToggle(g_rowAutoStart.control, LanguageState::IsAutoStartEnabled());
         SetToggle(g_rowMobile.control, LanguageState::MobileCompletion());
-        SetToggle(g_rowTab.control, LanguageState::AcceptWithTab());
         SetToggle(g_rowAdaptive.control, TypingMemory::Enabled());
         SetToggle(g_rowSequences.control, TypingMemory::SequencesEnabled(), TypingMemory::Enabled());
         SetToggle(g_rowShowPopup.control, LanguageState::IsShowPopupSetting());
@@ -1237,9 +1232,10 @@ namespace
         StopRecording();
         bool german = TrayText::German();
         std::wstring name = Shortcuts::Name(key, german, TrayText::Italian());
-        if (key == Shortcuts::Key{VK_TAB, 0} && LanguageState::AcceptWithTab())
+        if (key.vk == VK_TAB)
         {
-            SetKeysMessage(L"Tab in uso. Disattiva prima Accetta con Tab.", true);
+            SetKeysMessage(Pick(L"Tab is reserved for navigation.", L"Tab ist für die Navigation reserviert.",
+                L"Tab è riservato alla navigazione tra i campi."), true);
             return;
         }
         switch (Shortcuts::Check(action, key))
@@ -1255,8 +1251,8 @@ namespace
             break;
         }
         case Shortcuts::Problem::TypesText:
-            SetKeysMessage(name + Pick(L" types a character. Take one with Ctrl or Alt, Tab or an F key.",
-                L" tippt ein Zeichen. Nimm eine mit Strg oder Alt, Tab oder eine F-Taste.", L" inserisce testo. Prova con Ctrl, Alt o un tasto funzione."), true);
+            SetKeysMessage(name + Pick(L" types a character. Take one with Ctrl or Alt, or an F key.",
+                L" tippt ein Zeichen. Nimm eine mit Strg oder Alt oder eine F-Taste.", L" inserisce testo. Prova con Ctrl, Alt o un tasto funzione."), true);
             break;
         case Shortcuts::Problem::Reserved:
             SetKeysMessage(name + Pick(L" is needed for typing. Take another key.",
@@ -1523,23 +1519,8 @@ namespace
                 FillWords();
             }
             break;
-        case kIdTab:
-        {
-            bool enable = !LanguageState::AcceptWithTab();
-            if (enable && Shortcuts::Holder({VK_TAB, 0}, Shortcuts::Action::Count) != Shortcuts::Action::Count)
-            {
-                SetKeysMessage(L"Tab in uso. Cambia prima la scorciatoia esistente.", true);
-                break;
-            }
-            LanguageState::WriteAcceptWithTab(enable);
-            bool saved = LanguageState::AcceptWithTab() == enable;
-            SetKeysMessage(saved ? L"" : L"Impossibile salvare la preferenza Tab.", !saved);
-            UpdateStates();
-            break;
-        }
         case kIdKeysReset:
         {
-            LanguageState::WriteAcceptWithTab(false);
             std::wstring failed;
             for (int i = 0; i < static_cast<int>(Shortcuts::Action::Count); ++i)
             {

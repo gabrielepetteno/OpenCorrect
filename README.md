@@ -42,7 +42,7 @@ The shared engine uses a 120,000-entry Italian frequency list, additional word f
 | Settings | Tray icon → General | Input menu → Impostazioni OpenCorrect… |
 | Appearance | Themes, highlight, text size and opacity | Native AppKit panel and system appearance |
 | Languages | Italian plus inherited English, German and Spanish support | Italian |
-| [Accept with Tab](docs/INSTALL.md#accept-with-tab-on-windows) | Optional for completions and next words | Unavailable |
+| [Space and clicks](docs/INSTALL.md#space-and-clicks-on-windows) | Tab stays available for navigation | Native bar with clickable suggestions |
 | Activation | Optional start at sign-in | Switch to OpenCorrect from the input menu |
 
 **Personal memory** is optional and initially off. After two immediate Esc reversals of the same replacement it stays click-only. Two repeated choices can promote an existing suggestion. After three uses of a punctuation mark following a known word, the bar may offer the mark on the right. Choosing it is optional. Preferences are stored on each device separately. [Storage, reset and privacy](SECURITY.md#personal-memory).

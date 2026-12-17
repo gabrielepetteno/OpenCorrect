@@ -2022,36 +2022,41 @@ bool TextService::PunctuationApplies(WPARAM vk) const
     return !_currentWord.empty() && SuggestionEngine::AppliesOnPunctuation(current, CorrectingPunctuationFor(vk));
 }
 
-bool TextService::CanAcceptTab() const
+// Some hosts only deliver the key test. Cancel a pending modifier tap
+// there too, so Ctrl+Tab cannot insert a suggestion on Ctrl release.
+void TextService::LeaveForTab()
 {
-    if (!_caretOverlay.IsVisible() || _clickedSinceKey || !LanguageState::IsPopupVisible()) return false;
-    UINT modifiers = (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
-        (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) | (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0) |
-        (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ? MOD_WIN : 0);
-    return !Shortcuts::TabChoice(LanguageState::AcceptWithTab(), true, modifiers,
-        _currentWord, _middleSuggestion, _nextWords).empty();
+    _tap = {};
+    _memory.sequence = {};
+    _lettersInARow = 0;
+    _wordKeysPending = 0;
+    _typing = false;
+    ClearPendingCorrection();
+    _nextWords.clear();
+    _nextSuffix.clear();
+    if (!_currentWord.empty() || _caretOverlay.IsVisible())
+        DismissCurrentWord();
 }
 
-bool TextService::AcceptCandidate(int index, wchar_t trailing, bool viaTab)
+bool TextService::AcceptCandidate(int index, wchar_t trailing)
 {
-    if (index < 0 || index > 2)
-        return false;
+    const auto selected = Shortcuts::ClickChoice(index, _currentWord, _middleSuggestion, _rightSuggestion, _nextWords);
+    if (selected.empty() || !KeysAreOurs()) return false;
     _memory.sequence = {};
     if (_focusedContext && _currentWord.empty() && _nextWords.size()==3 && KeysAreOurs())
     {
         auto steps = std::make_shared<StepwiseReplace>();
         steps->pic = HoldRef(_focusedContext);
         auto self = HoldRef(this);
-        auto choice = _nextWords[index==0 ? 1 : index==1 ? 0 : 2];
-        if (choice.empty()) return false;
+        std::wstring choice(selected);
         steps->text = choice + L" ";
         bool punctuation = TypingMemory::IsMark(choice);
         auto preference = TypingMemory::Key(punctuation ? TypingMemory::Kind::Mark : TypingMemory::Kind::Choice,
             TypingMemory::LastWord(_nextSuffix), choice);
-        steps->before = [self, suffix = _nextSuffix, punctuation, viaTab](TfEditCookie ec, StepwiseReplace &st)
+        steps->before = [self, suffix = _nextSuffix, punctuation](TfEditCookie ec, StepwiseReplace &st)
         {
             if (self->_focusedContext != st.pic.get() || !self->KeysAreOurs()) return;
-            if (viaTab && !IsProseField(st.pic.get(), ec)) return;
+            if (!IsProseField(st.pic.get(), ec)) return;
             auto range = RangeBeforeCaret(ec, st.pic.get(), suffix);
             if (!range) return;
             // Match the full suffix first. When a mark was clicked only
@@ -2081,15 +2086,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing, bool viaTab)
     if (_focusedContext == nullptr || _currentWordRange == nullptr || _currentWord.empty())
         return false;
 
-    std::wstring replacement;
-    switch (index)
-    {
-    case 0: replacement = _currentWord; break;        // keep what I typed, as-is
-    case 1: replacement = _middleSuggestion; break;    // Space: completion or autocorrect
-    case 2: replacement = _rightSuggestion; break;     // a click (Ctrl tapped: ApplyKeyAtCaret)
-    }
-    if (replacement.empty())
-        return false; // no completion in that slot to accept
+    std::wstring replacement(selected);
 
     // Accepting an autocorrect-sourced middle suggestion needs an undo
     // record (immediate Esc reverts it); accepting a real completion
@@ -2109,7 +2106,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing, bool viaTab)
     const wchar_t *event = index == 0 ? L"keep" : index == 2 ? L"right" :
         MiddleKind(_middleOnlyAddsLetters, original, _middleSuggestion);
     std::wstring offered = index == 0 ? _middleSuggestion : replacement;
-    std::wstring how = viaTab ? L"tab" : index == 0 && _middleIsAutocorrect ? L"click active" : L"click";
+    std::wstring how = index == 0 && _middleIsAutocorrect ? L"click active" : L"click";
     const wchar_t *why = index == 2 ? L"" : _middleWhy;
     // The undo record covers the trailing character too: Esc right
     // after "the," gives back "teh", as after "the " - it undoes what the
@@ -2127,15 +2124,13 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing, bool viaTab)
     // The word by its text right before the caret, as a key would find it
     // (the range from the last refresh may have drifted); that range if
     // the text isn't there.
-    steps->before = [self, original, stored, viaTab](TfEditCookie ec, StepwiseReplace &st)
+    steps->before = [self, original, stored](TfEditCookie ec, StepwiseReplace &st)
     {
-        // A delayed Tab must never write through a cached range after the
-        // user moves the caret, changes fields or selects other text.
-        if (viaTab && (self->_focusedContext != st.pic.get() || !self->KeysAreOurs() ||
-                       !IsProseField(st.pic.get(), ec))) return;
+        if (self->_focusedContext != st.pic.get() || !self->KeysAreOurs() ||
+            !IsProseField(st.pic.get(), ec)) return;
         if (auto range = RangeBeforeCaret(ec, st.pic.get(), original))
             st.range = TakeRef(range);
-        else if (!viaTab)
+        else
             st.range = stored;
     };
     steps->done = [self, replacement, original, isCorrection, learnIfKept, event, why, offered, how, italian = _typingLanguage == LanguageDetector::Language::Italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
@@ -2307,6 +2302,12 @@ try
     if (pic != _focusedContext || Brake::Engaged() || !KeysAreOurs())
         return S_OK;
 
+    if (wParam == VK_TAB)
+    {
+        LeaveForTab();
+        return S_OK; // pfEaten stays FALSE, even on repeat and in Mozilla.
+    }
+
     // A host that calls OnKeyDown only for keys eaten here (see
     // _keyDownOnlyWhenTestEats). A second test of the same message (a
     // peek before the message is removed) isn't a new key. Only Mozilla
@@ -2355,13 +2356,6 @@ try
         return S_OK;
     }
 
-    if (wParam == VK_TAB)
-    {
-        const bool repeat = (lParam & (1L << 30)) != 0;
-        *pfEaten = (repeat ? _pendingEatenVk == VK_TAB : CanAcceptTab()) ? TRUE : FALSE;
-        return S_OK;
-    }
-
     // Space and marks stay the app's keys, whatever they correct: see
     // ApplyKeyAtCaret.
     return S_OK;
@@ -2403,6 +2397,12 @@ try
         _memory.sequence = {};
         _tap = {};
         return S_OK;
+    }
+
+    if (wParam == VK_TAB)
+    {
+        LeaveForTab();
+        return S_OK; // pfEaten stays FALSE, even on repeat and in Mozilla.
     }
 
     NoteKeyForTap(wParam);
@@ -2490,26 +2490,6 @@ try
         ClearPendingCorrection();
         return S_OK;
     }
-    if (wParam == VK_TAB)
-    {
-        // Holding Tab must not accept a stream of predicted words.
-        if ((lParam & (1L << 30)) && _pendingEatenVk == VK_TAB)
-        {
-            *pfEaten = TRUE;
-            return S_OK;
-        }
-        if (!(lParam & (1L << 30)) && CanAcceptTab())
-        {
-            ClearPendingCorrection();
-            if (AcceptCandidate(1, L' ', true))
-            {
-                _pendingEatenVk = VK_TAB;
-                *pfEaten = TRUE;
-            }
-            return S_OK;
-        }
-    }
-
     // The keep key (Esc): the popup goes, and the word stays as typed.
     LanguageState::BarKeys keys = LanguageState::ReadBarKeys();
     if (!_lastCorrection.active && IsKeyNow(keys.keep, wParam) && (!_currentWord.empty() || _caretOverlay.IsVisible()))
@@ -2522,7 +2502,7 @@ try
         return S_OK;
     }
 
-    // The right-word key, when it isn't a tap (Tab, F2, Ctrl+Enter): the
+    // The right-word key, when it isn't a tap (F2, Ctrl+Enter): the
     // right word, while the bar shows one.
     if (IsKeyNow(keys.takeRight, wParam) && _caretOverlay.IsVisible() && !_rightSuggestion.empty())
     {
