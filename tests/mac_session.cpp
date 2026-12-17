@@ -74,6 +74,9 @@ int main(int argc, char **argv)
         show(L"edited");
         check(s.key(27).insert.empty(), "cannot undo stale phrase");
     }
+    check(FindWordStart(L"Non so qual\u2019\u00e8") == 7 &&
+          FindWordStart(L"Perch\u00e9") == 0 && FindWordStart(L"perch\u00e9.") == 7,
+          "accented word boundaries in the default locale");
     show(L"Qual'\u00e8");
     auto automatic = s.key(L' ');
     check(s.active && automatic.remove == 6 && automatic.insert == L"Qual \u00e8 ", "automatic spelling phrase");

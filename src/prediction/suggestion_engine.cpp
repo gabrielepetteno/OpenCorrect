@@ -225,12 +225,19 @@ namespace
 
 size_t FindWordStart(std::wstring_view text)
 {
+    // In the C locale on macOS, iswalnum can reject accented vowels.
+    // Keep Italian words intact without changing the host's locale.
+    const auto wordChar = [](wchar_t c) {
+        if (std::iswalnum(c)) return true;
+        const auto base = Casing::Base(Casing::Lower(c));
+        return base >= L'a' && base <= L'z';
+    };
     size_t start = text.size();
     while (start > 0)
     {
         wchar_t c = text[start - 1];
-        bool inWord = std::iswalnum(c) ||
-            (IsApostrophe(c) && start >= 2 && std::iswalnum(text[start - 2]));
+        bool inWord = wordChar(c) ||
+            (IsApostrophe(c) && start >= 2 && wordChar(text[start - 2]));
         if (!inWord)
             break;
         --start;
