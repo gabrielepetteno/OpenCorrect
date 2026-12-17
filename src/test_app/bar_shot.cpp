@@ -65,7 +65,14 @@ namespace
         HDC memory = CreateCompatibleDC(screen);
         HBITMAP bitmap = CreateCompatibleBitmap(screen, width, height);
         HGDIOBJ old = SelectObject(memory, bitmap);
-        BitBlt(memory, 0, 0, width, height, screen, rect.left, rect.top, SRCCOPY);
+        // Draw only the test control, never capture the desktop behind it.
+        SetDCBrushColor(memory, RGB(32,32,32));
+        RECT bounds{0,0,width,height};
+        FillRect(memory,&bounds,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        HRGN clip = CreateRectRgn(0,0,width,height);
+        if (GetWindowRgn(hwnd,clip) != ERROR) SelectClipRgn(memory,clip);
+        DeleteObject(clip);
+        SendMessageW(hwnd, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(memory), PRF_CLIENT);
         SelectObject(memory, old);
         auto result = std::unique_ptr<Gdiplus::Bitmap>(Gdiplus::Bitmap::FromHBITMAP(bitmap, nullptr));
         DeleteObject(bitmap);
@@ -97,7 +104,7 @@ int wmain(int argc, wchar_t **argv)
 {
     if (argc < 2)
     {
-        fwprintf(stderr, L"usage: bar_shot <out.png>\n");
+        fwprintf(stderr, L"usage: bar_shot <out.png> [--light]\n");
         return 2;
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -108,10 +115,10 @@ int wmain(int argc, wchar_t **argv)
     const COLORREF white = RGB(255, 255, 255), dark = RGB(28, 28, 30);
     const COLORREF blue = RGB(0, 103, 192);
     const State states[] = {
-        { L"\"hallo\"", L"Hallo", L"", true, white, dark },
-        { L"\"hall\"", L"Hall", L"Hallo", true, white, dark },
-        { L"\"hal\"", L"halt", L"Hallo", false, white, dark },
-        { L"\"teh\"", L"The", L"Tehran", true, blue, white },
+        { L"\"Not\"", L"Notte", L"Notizie", false, white, dark },
+        { L"\"giorn\"", L"giornata", L"giorno", true, white, dark },
+        { L"serata", L"giornata", L"fortuna", false, white, dark },
+        { L"\"anch\"", L"anche", L"ancora", true, blue, white },
     };
 
     RECT work{};
@@ -120,7 +127,7 @@ int wmain(int argc, wchar_t **argv)
 
     std::vector<std::unique_ptr<Gdiplus::Bitmap>> shots;
     {
-        CandidateWindow bar;
+        CandidateWindow bar; bar.SetStyle(argc > 2 && wcscmp(argv[2], L"--light") == 0 ? 12 : 13);
         for (const State &state : states)
         {
             bar.SetCandidates(state.left, state.middle, state.right, state.active);
@@ -136,7 +143,7 @@ int wmain(int argc, wchar_t **argv)
     }
 
     int width = 0, height = 0;
-    const int gap = 8;
+    const int gap = 16;
     for (auto &shot : shots)
     {
         width = (std::max)(width, static_cast<int>(shot->GetWidth()));
@@ -145,13 +152,13 @@ int wmain(int argc, wchar_t **argv)
     bool saved = false;
     if (!shots.empty())
     {
-        Gdiplus::Bitmap sheet(width, height, PixelFormat32bppARGB);
+        Gdiplus::Bitmap sheet(width+40, height+16, PixelFormat32bppARGB);
         Gdiplus::Graphics graphics(&sheet);
-        graphics.Clear(Gdiplus::Color(255, 255, 255, 255));
-        int y = 0;
+        graphics.Clear(Gdiplus::Color(255, 32, 32, 32));
+        int y = 16;
         for (auto &shot : shots)
         {
-            graphics.DrawImage(shot.get(), 0, y, shot->GetWidth(), shot->GetHeight());
+            graphics.DrawImage(shot.get(), (width+40-static_cast<int>(shot->GetWidth()))/2, y, shot->GetWidth(), shot->GetHeight());
             y += static_cast<int>(shot->GetHeight()) + gap;
         }
         CLSID png{};

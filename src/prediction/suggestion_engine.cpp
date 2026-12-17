@@ -385,6 +385,88 @@ std::optional<Autocorrector::Suggestion> SuggestionEngine::SuggestCorrection(con
     return score(*learned) > score(*correction) ? learned : correction;
 }
 
+// Only offer continuations after a space. Unlisted contexts leave the bar empty.
+std::vector<std::wstring> SuggestionEngine::NextItalian(std::wstring_view before) const
+{
+    if (!_knownWords || before.size()<2 || before.back()!=L' ') return {};
+    before.remove_suffix(1);
+    if (before.back()==L'.' || before.back()==L'!' || before.back()==L'?') return {L"Grazie",L"Ti",L"Se"};
+    if (before.back()==L',') return {L"ma",L"ti",L"grazie"};
+    auto pos = before.find_last_of(L" \t\r\n");
+    auto w = ToLower(std::wstring(before.substr(pos==before.npos ? 0 : pos+1)));
+    if (w.empty() || w.find_first_of(L"@:/0123456789") != w.npos) return {};
+    static const std::unordered_map<std::wstring, std::vector<std::wstring>> choices = {
+        {L"buona",{L"giornata",L"serata",L"fortuna"}},
+        {L"buon",{L"lavoro",L"viaggio",L"compleanno"}},
+        {L"buone",{L"feste",L"notizie",L"vacanze"}},
+        {L"ciao",{L"come",L"ti",L"a"}},
+        {L"grazie",{L"mille",L"per",L"ancora"}},
+        {L"molte",{L"grazie",L"persone",L"volte"}},
+        {L"cordiali",{L"saluti",L"auguri",L"ringraziamenti"}},
+        {L"a",{L"presto",L"domani",L"disposizione"}},
+        {L"per",{L"favore",L"cortesia",L"il"}},
+        {L"come",{L"stai",L"va",L"posso"}},
+        {L"ti",{L"ringrazio",L"mando",L"scrivo"}},
+        {L"mi",{L"puoi",L"piace",L"sembra"}},
+        {L"posso",{L"chiederti",L"chiamarti",L"aiutarti"}},
+        {L"puoi",{L"mandarmi",L"dirmi",L"chiamarmi"}},
+        {L"sto",{L"bene",L"lavorando",L"cercando"}},
+        {L"oggi",{L"ho",L"sono",L"pomeriggio"}},
+        {L"domani",{L"mattina",L"pomeriggio",L"sera"}},
+        {L"questa",{L"sera",L"mattina",L"settimana"}},
+        {L"prossima",{L"settimana",L"volta",L"riunione"}},
+        {L"settimana",{L"prossima",L"scorsa",L"di"}},
+        {L"ho",{L"ricevuto",L"visto",L"bisogno"}},
+        {L"hai",{L"ricevuto",L"visto",L"tempo"}},
+        {L"in",{L"allegato",L"attesa",L"programma"}},
+        {L"un",{L"appuntamento",L"messaggio",L"momento"}},
+        {L"una",{L"risposta",L"chiamata",L"riunione"}},
+        {L"vorrei",{L"sapere",L"chiederti",L"fare"}},
+        {L"ci",{L"vediamo",L"sentiamo",L"sono"}},
+        {L"vediamo",{L"domani",L"dopo",L"presto"}},
+        {L"sono",{L"in",L"disponibile",L"stato"}},
+        {L"non",{L"ho",L"posso",L"sono"}},
+        {L"che",{L"ne",L"cosa",L"mi"}},
+        {L"di",{L"un",L"una",L"fare"}},
+        {L"resto",{L"a",L"in",L"disponibile"}},
+        {L"quando",{L"puoi",L"vuoi",L"sei"}},
+        {L"va",{L"bene",L"tutto",L"meglio"}},
+        {L"devo",{L"fare",L"andare",L"lavorare"}},
+        {L"alla",{L"prossima",L"fine",L"riunione"}},
+        {L"buongiorno",{L"a",L"grazie",L"le"}},
+        {L"le",{L"invio",L"scrivo",L"confermo"}},
+        {L"il",{L"progetto",L"lavoro",L"tempo"}},
+        {L"la",{L"riunione",L"prossima",L"risposta"}},
+        {L"anche",{L"io",L"se",L"tu"}},
+        {L"perch\u00e9",{L"non",L"mi",L"sono"}},
+        {L"tutto",{L"bene",L"pronto",L"chiaro"}},
+        {L"si",{L"pu\u00f2",L"tratta",L"trova"}},
+        {L"se",{L"vuoi",L"puoi",L"hai"}},
+        {L"fammi",{L"sapere",L"vedere",L"capire"}},
+        {L"appena",{L"possibile",L"puoi",L"arrivo"}},
+        {L"nel",{L"frattempo",L"caso",L"pomeriggio"}},
+        {L"al",{L"momento",L"lavoro",L"telefono"}},
+        {L"per\u00f2",{L"non",L"mi",L"sono"}},
+        {L"spero",{L"che",L"di",L"sia"}},
+        {L"da",{L"fare",L"parte",L"domani"}},
+        {L"con",{L"il",L"la",L"te"}},
+        {L"e",{L"poi",L"anche",L"non"}},
+    };
+    auto found = choices.find(w);
+    return found == choices.end() ? std::vector<std::wstring>{} : found->second;
+}
+
+// Bounded, per-engine counters for dictionary words. Never persist these counts.
+void SuggestionEngine::RememberItalian(std::wstring word)
+{
+    if (!_knownWords || word.size() < 4 || word.size() > 32) return;
+    word = ToLower(std::move(word));
+    if (!_predictor.GetDictionary().Contains(word)) return;
+    if (_sessionUses.size() >= 512 && !_sessionUses.contains(word)) _sessionUses.erase(_sessionUses.begin());
+    auto &n = _sessionUses[word];
+    if (n < 12) ++n;
+}
+
 std::vector<Candidate> SuggestionEngine::SuggestCompletions(const std::wstring &word) const
 {
     // Never the typed word itself: an entry equal to the prefix is its own
@@ -930,7 +1012,7 @@ std::optional<std::wstring> SuggestionEngine::SuggestCapitalization(const std::w
     return capitalized;
 }
 
-Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool atDocumentStart) const
+Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool atDocumentStart, bool mobile) const
 {
     Suggestions result;
     result.wordStart = FindWordStart(textBeforeCaret);
@@ -1393,6 +1475,45 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
     // whatever wins the middle, the right slot shows the best other
     // candidate.
     auto completions = SuggestCompletions(word);
+    bool preferred = false;
+    if (mobile && _knownWords && word.size() >= 3 && !completions.empty())
+    {
+        auto before = textBeforeCaret.substr(0, result.wordStart);
+        while (!before.empty() && before.back() == L' ') before.remove_suffix(1);
+        auto prev = ToLower(std::wstring(before.substr(FindWordStart(before))));
+        static constexpr std::wstring_view pairs[] = {
+            L"buona giornata", L"buona serata", L"buon lavoro", L"buon viaggio", L"buone feste",
+            L"una risposta", L"la risposta", L"una chiamata", L"una riunione", L"un appuntamento",
+            L"in programma", L"in allegato", L"in attesa", L"in ritardo", L"in anticipo",
+            L"prossima settimana", L"settimana prossima", L"prossimo mese", L"domani mattina",
+            L"ieri sera", L"questa mattina", L"questo pomeriggio", L"cordiali saluti", L"mille grazie",
+            L"molte grazie", L"grazie mille", L"a presto", L"a domani", L"ti ringrazio",
+            L"posso chiamarti", L"devo lavorare", L"sto lavorando", L"ho ricevuto", L"hai ricevuto",
+            L"puoi mandarmi", L"per favore", L"per cortesia", L"per informazioni", L"numero telefonico"
+        };
+        // A curated phrase outranks even the most frequently typed candidate.
+        unsigned best = 0;
+        Candidate pick;
+        for (auto c : _predictor.Complete(word, 12))
+        {
+            auto lower = ToLower(c.text);
+            if (lower.size() <= lowerWord.size() || !lower.starts_with(lowerWord)) continue;
+            auto hit = _sessionUses.find(lower);
+            unsigned weight = hit == _sessionUses.end() || hit->second < 3 ? 0 : hit->second;
+            auto pair = prev + L" " + lower;
+            if (std::find(std::begin(pairs), std::end(pairs), pair) != std::end(pairs)) weight = 100;
+            if (weight > best) { best = weight; pick = c; }
+        }
+        if (best && !_learned.Contains(lowerWord))
+        {
+            preferred = true;
+            if (ToLower(completions.front().text) != ToLower(pick.text))
+            {
+                completions.insert(completions.begin(), pick);
+                completions.resize(2);
+            }
+        }
+    }
     std::vector<Candidate> alternatives = completions;
     if (contraction || capitalized || nameWins)
         completions.clear();
@@ -1543,6 +1664,18 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
         bool sureEnough = FrequencyOf(ToLower(completions[0].text)) >= CompletionMinFrequency(lowerWord.size());
         middle = completions[0].text;
         middleIsActive = !wordAlreadyComplete && sureEnough;
+        // Subtitle frequencies also include fragments. Never override a protected
+        // form, learned spelling or acronym. Require strong support for extending
+        // a fragment that is itself in the frequency table.
+        if (mobile && _knownWords && !middleIsActive && word.size() >= 3 &&
+            !isExtraWord && !isExtraAsTyped && !isCompound && !isForm && !isCapsAbbreviation &&
+            !isOtherLanguageWord && !rareWordAsTyped && !typedAsOften &&
+            !HasInnerCapital(word) && ToLower(middle).starts_with(lowerWord) && middle.size() > word.size() &&
+            (!isDictionaryEntry || FrequencyOf(ToLower(middle)) >= (preferred ? 200LL : 500LL) * FrequencyOf(lowerWord)))
+        {
+            result.mobileOnly = true;
+            middleIsActive = true;
+        }
         right = completions.size() > 1 ? completions[1].text : L"";
         // The first reason that holds, in the order above.
         if (middleIsActive)
@@ -1616,7 +1749,7 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
     // Decided before the sentence-start capital below: reverting just that
     // ("hallo" at the start of a field) is about that one place, not the
     // word.
-    result.learnIfKept = middleIsActive;
+    result.learnIfKept = middleIsActive && !result.mobileOnly;
 
     // Sentence-start capitalization, shown proactively like every other
     // correction (Space applies it, an immediate Backspace undoes it). A

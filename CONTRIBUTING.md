@@ -1,38 +1,16 @@
-# Contributing
+# Contributing to OpenCorrect
 
-## Reporting a wrong correction
+Issue reports and pull requests in English or Italian are welcome. Send fork-specific changes to [OpenCorrect](https://github.com/gabrielepetteno/OpenCorrect), maintained independently of [TapCorrect](https://github.com/tapcorrect/TapCorrect).
 
-The most useful report says:
+## Report a correction
 
-- the language (English or German),
-- exactly what you typed (`wrden` + Space),
-- what you got (`Erden`) and what you wanted (`werden`),
-- the app, if the problem is about the bar or the text (not the word).
+Use invented text. Include the language, keyboard layout, application, typed characters, key pressed, actual text and expected text. Mention whether completion on Space was enabled. For example, “Italian, Notepad, immobilizzo + Space, expected immobilizzo, got immobilizza.”
 
-## Code
+## Test a change
 
-1. Build with `.\scripts\build.ps1`; the unit tests run after every build.
-2. A change to what gets suggested goes into `src/prediction/` and gets a
-   line in `tests/suggestion_cases.txt`. Run `.\scripts\measure_rules.ps1`
-   before and after a change to costs, thresholds or ranking.
-3. A change to the text service (`src/tip/`) needs the typing tests:
-   `.\scripts\e2e_sandbox.ps1`.
-4. `.ps1` files stay plain ASCII; string and character literals in C++ too
-   (write other characters as code points, e.g. `0x00A0`).
+1. Follow the [build guide](README.md#try-the-preview). The Release build runs the native tests.
+2. Add a regression case in [prediction_tests.cpp](tests/prediction_tests.cpp) for new prediction behavior. Include a nearby valid word that must stay unchanged.
+3. For panel changes run [the panel checks](src/panel/README.md). For text service changes document which hosts you tested in an isolated Windows environment. Do not register DLLs from a writable checkout.
+4. Describe any new dictionary sources and licensing in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Do not submit personal writing samples, logs or credentials.
 
-## Contributor licence agreement
-
-TapCorrect is open source under the GPL-3.0. So that the project can also
-offer it under other licences later, it needs your permission. By opening a
-pull request you agree that:
-
-1. You wrote the contribution, or have the right to submit it.
-2. You give the project's owner a perpetual, worldwide, non-exclusive,
-   royalty-free, irrevocable licence to use, copy, change, publish and
-   sublicense your contribution, also under licences other than the
-   GPL-3.0, including commercial ones.
-3. You keep the copyright in your contribution.
-4. The contribution is offered as it is, without warranty.
-
-Please write "I agree to the contributor licence agreement in
-CONTRIBUTING.md" in your first pull request.
+The code is distributed under [GPL-3.0](LICENSE). The original project's contribution instructions are available [upstream](https://github.com/tapcorrect/TapCorrect/blob/main/CONTRIBUTING.md).

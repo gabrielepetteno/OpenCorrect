@@ -320,6 +320,8 @@ private:
     // occupies, kept alive across edit sessions - TSF ranges are
     // persistent position-trackers, valid to reuse in a later session's
     // edit cookie, which is what AcceptCandidate does.
+    std::vector<std::wstring> _nextWords;
+    std::wstring _nextSuffix;
     std::wstring _currentWord;
     ITfRange *_currentWordRange;
 

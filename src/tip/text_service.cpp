@@ -488,7 +488,7 @@ void TextService::DismissCurrentWord()
 {
     _dismissedWord = _currentWord;
     _typing = false;
-    // Not learned either: a word Backspace restored isn't followed any
+    // Not learned either: a word Esc restored isn't followed any
     // more, and finishing it doesn't count as typing it (NoticeFinishedWord).
     _keptWord = {};
     DropUndoneWord(L"left");
@@ -507,7 +507,7 @@ void TextService::DismissCurrentWord()
 
 bool TextService::ArrivedUntyped(const std::wstring &word)
 {
-    // A word Backspace restored (RevertLastCorrection) came back at once -
+    // A word Esc restored (RevertLastCorrection) came back at once -
     // but that's ours, and FollowKeptWord's.
     bool restored = _keptWord.active && word == _keptWord.word;
     int grown = static_cast<int>(word.size()) - static_cast<int>(_typingBaseline.size());
@@ -541,6 +541,7 @@ void TextService::NoticeFinishedWord(std::wstring_view textBeforeCaret, const Su
         textBeforeCaret.substr(textBeforeCaret.size() - 1 - word.size(), word.size()) == word)
     {
         _typedWords.Add(word);
+        if (&engine == &_italian && LanguageState::MobileCompletion()) _italian.RememberItalian(word);
     }
     // For the next refresh: Space won't change this word, and no list
     // knows it.
@@ -1377,7 +1378,24 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         _currentWordRange = nullptr;
     }
 
-    if (!suggestions.word.empty() && havePosition)
+    _nextWords.clear();
+    _nextSuffix.clear();
+    if (collapsed && havePosition && suggestions.word.empty() && !_pasting && !_clickedSinceKey &&
+        at.language == LanguageDetector::Language::Italian && LanguageState::MobileCompletion() &&
+        LanguageState::IsPopupVisible())
+        _nextWords = _italian.NextItalian(at.before);
+    if (_nextWords.size() == 3)
+    {
+        _currentWord.clear();
+        _middleSuggestion.clear();
+        _rightSuggestion.clear();
+        _middleIsAutocorrect = false;
+        _nextSuffix = at.before.substr(at.before.size() > 32 ? at.before.size()-32 : 0);
+        _caretOverlay.SetStyle(LanguageState::BarStyle());
+        _caretOverlay.SetCandidates(_nextWords[1], _nextWords[0], _nextWords[2], false);
+        _caretOverlay.ShowAt(rect);
+    }
+    else if (!suggestions.word.empty() && havePosition)
     {
         _currentWord = suggestions.word;
         _currentWordRange = wordRange; // ownership transferred here
@@ -1399,6 +1417,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         {
             LanguageState::Highlight highlight = LanguageState::ReadHighlight();
             HighlightColors::Colors colors = HighlightColors::Resolve(highlight.color, highlight.strong);
+            _caretOverlay.SetStyle(LanguageState::BarStyle());
             _caretOverlay.SetActiveColors(colors.fill, colors.text);
             _caretOverlay.SetCandidates(L"\"" + _currentWord + L"\"", _middleSuggestion, _rightSuggestion, _middleIsAutocorrect);
             _caretOverlay.ShowAt(rect);
@@ -1469,7 +1488,8 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     out.language = LanguageState::IsAutoDetectOn()
         ? _detector.Detect(out.before, tray, &_typedWords, wordAtCaretTyped, languages)
         : tray;
-    out.suggestions = EngineFor(out.language).Suggest(out.before, out.reachesDocumentStart);
+    out.suggestions = EngineFor(out.language).Suggest(out.before, out.reachesDocumentStart,
+        out.language == LanguageDetector::Language::Italian && LanguageState::IsPopupVisible() && LanguageState::MobileCompletion());
 
     if (out.suggestions.word.empty())
     {
@@ -1708,7 +1728,8 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
     steps->pic = pic;
 
     CallbackEditSession *session = new (std::nothrow) CallbackEditSession(
-        [self, pic, action, trailing, queued, steps, lettersTyped, hostDropsKey, ateKey](TfEditCookie ec)
+        [self, pic, action, trailing, queued, steps, lettersTyped, hostDropsKey, ateKey,
+         shownWord = _currentWord, shownMiddle = _middleSuggestion, visible = _caretOverlay.IsVisible()](TfEditCookie ec)
         {
             TF_SELECTION sel{};
             ULONG fetched = 0;
@@ -1722,7 +1743,7 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                 self->ReadWordAtCaret(ec, sel.range, at);
 
             Suggestions &s = at.suggestions;
-            // A word Backspace just restored stays as typed (FollowKeptWord),
+            // A word Esc just restored stays as typed (FollowKeptWord),
             // and so does one Esc or a paste dismissed.
             bool leftAlone = !s.word.empty() &&
                 ((self->_keptWord.active && s.word == self->_keptWord.word) || s.word == self->_dismissedWord);
@@ -1746,7 +1767,9 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                 self->Note(L"behind", std::to_wstring(lettersTyped - static_cast<int>(s.word.size())), { s.word });
             }
             const std::wstring &chosen = action == KeyAction::TakeRight ? s.right : s.middle;
-            bool apply = !behind && at.wordRange != nullptr && !chosen.empty() && chosen != s.word &&
+            bool matchesBar = !s.mobileOnly || (visible && action == KeyAction::Space &&
+                shownWord == s.word && shownMiddle == chosen);
+            bool apply = matchesBar && !behind && at.wordRange != nullptr && !chosen.empty() && chosen != s.word &&
                 (action == KeyAction::TakeRight || (action == KeyAction::Space ? s.middleIsActive :
                  SuggestionEngine::AppliesOnPunctuation(s, trailing)));
             // Space or a mark in a session that ran at once: the app types
@@ -1817,7 +1840,7 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                     return;
                 }
                 PlaceCaretAfter(ec, st.pic.get(), st.range.get());
-                // The undo record (an immediate Backspace reverts it).
+                // The undo record (an immediate Esc reverts it).
                 self->_lastCorrection.active = true;
                 self->_lastCorrection.original = word;
                 self->_lastCorrection.replacement = chosen + trailing;
@@ -1859,7 +1882,7 @@ bool TextService::PunctuationAfterCorrection(wchar_t mark, bool &eatKey)
     if (!_lastCorrection.active || _focusedContext == nullptr || replacement.empty() || replacement.back() != L' ')
         return false;
     // "the " becomes "the,": the space Space added goes, the mark takes its
-    // place. Still one correction - Backspace right after gives back the
+    // place. Still one correction - Esc right after gives back the
     // typed word, as it would have before the mark.
     auto self = HoldRef(this);
     std::wstring written = replacement;
@@ -1948,6 +1971,33 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
 {
     if (index < 0 || index > 2)
         return false;
+    if (_focusedContext && _currentWord.empty() && _nextWords.size()==3 && KeysAreOurs())
+    {
+        auto steps = std::make_shared<StepwiseReplace>();
+        steps->pic = HoldRef(_focusedContext);
+        auto self = HoldRef(this);
+        auto choice = _nextWords[index==0 ? 1 : index==1 ? 0 : 2];
+        steps->text = choice + L" ";
+        steps->before = [self, suffix = _nextSuffix](TfEditCookie ec, StepwiseReplace &st)
+        {
+            if (self->_focusedContext != st.pic.get() || !self->KeysAreOurs()) return;
+            auto range = RangeBeforeCaret(ec, st.pic.get(), suffix);
+            if (!range) return;
+            if (SUCCEEDED(range->Collapse(ec,TF_ANCHOR_END))) st.range = TakeRef(range);
+            else range->Release();
+        };
+        steps->done = [self,choice](TfEditCookie ec, StepwiseReplace &st, bool ok)
+        {
+            if (!ok) return;
+            PlaceCaretAfter(ec,st.pic.get(),st.range.get());
+            self->_italian.RememberItalian(choice);
+            self->_typedWords.Add(choice);
+        };
+        ClearPendingCorrection();
+        _nextWords.clear();
+        bool queued = RunSteps(steps);
+        return steps->Succeeded(queued);
+    }
     if (_focusedContext == nullptr || _currentWordRange == nullptr || _currentWord.empty())
         return false;
 
@@ -1962,7 +2012,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
         return false; // no completion in that slot to accept
 
     // Accepting an autocorrect-sourced middle suggestion needs an undo
-    // record (immediate Backspace reverts it); accepting a real completion
+    // record (immediate Esc reverts it); accepting a real completion
     // or the literal typed word doesn't get that treatment.
     bool isCorrection = (index == 1 && _middleIsAutocorrect);
     std::wstring original = _currentWord;
@@ -1981,7 +2031,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
     std::wstring offered = index == 0 ? _middleSuggestion : replacement;
     std::wstring how = index == 0 && _middleIsAutocorrect ? L"click active" : L"click";
     const wchar_t *why = index == 2 ? L"" : _middleWhy;
-    // The undo record covers the trailing character too: Backspace right
+    // The undo record covers the trailing character too: Esc right
     // after "the," gives back "teh", as after "the " - it undoes what the
     // last key did.
     replacement += trailing;
@@ -2190,7 +2240,7 @@ try
         return S_OK;
     }
 
-    if (wParam == VK_BACK)
+    if (SuggestionEngine::UndoKey(static_cast<unsigned>(wParam)) && _lastCorrection.active)
     {
         *pfEaten = _lastCorrection.active ? TRUE : FALSE;
         return S_OK;
@@ -2311,9 +2361,14 @@ try
     else if (!deadKey)
         _lettersInARow = 0;
 
+    if (wParam == VK_BACK)
+    {
+        ClearPendingCorrection();
+        return S_OK;
+    }
     // The keep key (Esc): the popup goes, and the word stays as typed.
     LanguageState::BarKeys keys = LanguageState::ReadBarKeys();
-    if (IsKeyNow(keys.keep, wParam) && (!_currentWord.empty() || _caretOverlay.IsVisible()))
+    if (!_lastCorrection.active && IsKeyNow(keys.keep, wParam) && (!_currentWord.empty() || _caretOverlay.IsVisible()))
     {
         if (KeepTypedWord())
         {
@@ -2338,7 +2393,7 @@ try
     // Only eat a key whose edit actually ran (or is queued to run right
     // after this keystroke) - if the host refuses the edit, the key passes
     // through as normal typing instead of silently vanishing.
-    if (wParam == VK_BACK && _lastCorrection.active)
+    if (SuggestionEngine::UndoKey(static_cast<unsigned>(wParam)) && _lastCorrection.active)
     {
         bool reverted = RevertLastCorrection();
         ClearPendingCorrection();
@@ -2368,7 +2423,7 @@ try
     }
 
     // Any other key locks in the last autocorrection - only an immediate
-    // Backspace can undo it.
+    // Esc can undo it.
     ClearPendingCorrection();
 
     // Enter is the app's - a line break, or sending the form - and the
@@ -2386,7 +2441,7 @@ try
     // refresh only says whether there's anything to do.
     bool eatKey = false;
     if (wParam == VK_SPACE && !_currentWord.empty() && _middleIsAutocorrect)
-        // live autocorrect/capitalization only - plain completions are click-only
+        // Mobile completions are rechecked against the displayed candidate.
         eatKey = ApplyKeyAtCaret(KeyAction::Space, L' ', lettersBefore);
     else if (PunctuationApplies(wParam))
         // ". , ! ? ; :" and the like right after a word apply the correction

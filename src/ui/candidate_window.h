@@ -31,6 +31,7 @@ public:
 
     // Fill and text color of the active middle slot - chosen in
     // the tray's "Highlight color" menu (default: white, dark text).
+    void SetStyle(unsigned value) { if (_style != value) _fontDpi = 0; _style = value; }
     void SetActiveColors(COLORREF fill, COLORREF text);
 
     // Shows (creating the window on first use) the candidate bar anchored
@@ -52,6 +53,7 @@ public:
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 private:
+    unsigned _style = 12;
     void EnsureWindow();
     void UpdateFontForDpi(UINT dpi);
     void Layout(UINT dpi);
@@ -66,6 +68,7 @@ private:
 
     HWND _hwnd;
     HFONT _font;
+    HFONT _bold = nullptr;
     UINT _fontDpi;
 
     std::array<std::wstring, 3> _candidates;

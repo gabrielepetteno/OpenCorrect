@@ -91,6 +91,10 @@ namespace LanguageState
     // working with whatever was last set even before the tray app starts.
     // Defaults to true (visible) on first run.
     bool IsPopupVisible();
+    unsigned BarStyle();
+    void WriteBarStyle(unsigned style);
+    bool MobileCompletion();
+    void WriteMobileCompletion(bool on);
     bool IsShowPopupSetting();
     void WriteShowPopup(bool visible);
 

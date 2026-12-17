@@ -804,10 +804,10 @@ namespace
 static void ShowBlockedMessage()
 {
     MessageBoxW(nullptr, TrayText::Pick(
-        L"Another program is blocking the shared settings, so Correttore Italiano can't start. "
+        L"Another program is blocking the shared settings, so OpenCorrect can't start. "
         L"Sign out of Windows and in again (or restart the PC), then start it again.",
         L"Ein anderes Programm blockiert die gemeinsamen Einstellungen. Melde dich bei Windows ab und wieder an "
-        L"(oder starte den PC neu) und starte Correttore Italiano dann noch einmal."),
+        L"(oder starte den PC neu) und starte OpenCorrect dann noch einmal."),
         Product::kDisplayName, MB_ICONWARNING);
 }
 

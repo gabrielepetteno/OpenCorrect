@@ -66,3 +66,7 @@ add_subdirectory(tests)
 # this, "build.ps1 -Target predictor_bench" silently checked the previous
 # copy of a just-edited word list.
 add_dependencies(predictor_bench CopyResources)
+
+# C ABI for the optional WPF sandbox. This library never registers a text service.
+add_library(GlassEngine SHARED src/panel/Bridge.cpp)
+target_link_libraries(GlassEngine PRIVATE PredictiveInputPrediction user32)

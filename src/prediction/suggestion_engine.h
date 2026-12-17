@@ -39,6 +39,7 @@ struct Suggestions
 
     // Whether the middle only adds letters at the end, so it's a completion:
     // punctuation applies one only if CompletesOnPunctuation says so.
+    bool mobileOnly = false;
     bool middleOnlyAddsLetters = false;
 
     // For the diagnostics file: the rule that put the middle there
@@ -62,6 +63,9 @@ class SuggestionEngine
 {
 public:
     SuggestionEngine();
+    static constexpr bool UndoKey(unsigned key) { return key == 0x1B; }
+    std::vector<std::wstring> NextItalian(std::wstring_view before) const;
+    void RememberItalian(std::wstring word);
     // The autocorrectors keep references into this object's own
     // dictionaries, so it can't be copied or moved.
     SuggestionEngine(const SuggestionEngine &) = delete;
@@ -78,7 +82,7 @@ public:
     // passes up to 64 characters). atDocumentStart: whether that reaches
     // back to the very start of the document, so "nothing before the word"
     // means the start of the field rather than the edge of the window.
-    Suggestions Suggest(std::wstring_view textBeforeCaret, bool atDocumentStart) const;
+    Suggestions Suggest(std::wstring_view textBeforeCaret, bool atDocumentStart, bool mobile = false) const;
 
     // The physical keyboard typos are judged against (default US QWERTY) -
     // the text service passes the active Windows layout.
@@ -151,7 +155,7 @@ public:
     // Whether typing this mark right after the word applies the middle.
     static bool AppliesOnPunctuation(const Suggestions &s, wchar_t mark)
     {
-        return s.middleIsActive && IsCorrectingPunctuation(mark) &&
+        return !s.mobileOnly && s.middleIsActive && IsCorrectingPunctuation(mark) &&
             (!s.middleOnlyAddsLetters || CompletesOnPunctuation(mark));
     }
 
@@ -365,6 +369,7 @@ private:
     // Optional, see WordCounts; shared with every engine of the process that
     // loads the same file (WordCounts::Shared).
     std::shared_ptr<const WordCounts> _counts;
+    std::unordered_map<std::wstring, unsigned> _sessionUses;
     std::shared_ptr<const WordCounts> _knownWords;
     // The other language's counts (German: English), see IsOtherLanguageWord.
     std::shared_ptr<const WordCounts> _otherCounts;

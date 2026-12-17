@@ -9,6 +9,7 @@
 //    that was removed must stay gone, frequency relationships).
 //
 // Exit code: the number of failures, 0 if everything passed.
+#include "../src/common/highlight_colors.h"
 #include "../src/prediction/casing.h"
 #include "../src/prediction/language_detector.h"
 #include "../src/prediction/suggestion_engine.h"
@@ -1653,7 +1654,7 @@ int wmain(int argc, wchar_t **argv)
     RunShortcutChecks(english, german, dictionaryDir);
     RunSpanishChecks(english, german, spanish);
 
-    Check(L"fork: product has its own display name", std::wstring(Product::kDisplayName) == L"Correttore Italiano");
+    Check(L"fork: product has its own display name", std::wstring(Product::kDisplayName) == L"OpenCorrect");
     Check(L"fork: upstream update URL is disabled", Product::kUpdateManifestUrl[0] == L'\0');
     Check(L"fork: internal product name is separate", std::wstring(Product::kInternalName) != L"PredictiveInput");
     Check(L"fork: tray window class is separate", std::wstring(Product::kTrayWindowClass) != L"PredictiveInputTrayWindow");
@@ -1667,6 +1668,53 @@ int wmain(int argc, wchar_t **argv)
     Check(L"italian: load the Italian word lists", italianLoaded);
     if (italianLoaded)
     {
+        for (auto before : { L"anch", L"voglio anch" })
+        {
+            auto m = italian.Suggest(before, true, true);
+            Check(std::wstring(L"anch -> ") + m.middle + L" " + m.why,
+                AfterSpace(before, m) == (std::wstring(before) == L"anch" ? L"Anche " : L"voglio anche "));
+        }
+        auto passiveAnch = italian.Suggest(L"voglio anch", true);
+        Check(L"legacy anch visible but not accepted", passiveAnch.middle == L"anche" &&
+            AfterSpace(L"voglio anch", passiveAnch) == L"voglio anch ");
+        auto next = italian.NextItalian(L"Ti auguro una buona ");
+        Check(L"next Italian after space", next.size() == 3 && next.front() == L"giornata");
+        Check(L"next after punctuation", !italian.NextItalian(L"Ciao. ").empty());
+        Check(L"no next inside word", italian.NextItalian(L"buona").empty());
+        Check(L"no next in email", italian.NextItalian(L"a@buona ").empty());
+        Check(L"White bar", HighlightColors::Theme(0).top == RGB(255,255,255) &&
+            HighlightColors::Theme(0).bottom == HighlightColors::Theme(0).top);
+        Check(L"Windows night bar neutral", HighlightColors::Theme(1).top == RGB(44,44,44) &&
+            HighlightColors::Theme(1).bottom == HighlightColors::Theme(1).top);
+        Check(L"Windows night accent", HighlightColors::Theme(1).accent == RGB(96,205,255));
+        Check(L"HireFast accent", HighlightColors::Theme(2).accent == RGB(21,81,95));
+        Check(L"Glass contrast", HighlightColors::Theme(0).ink != HighlightColors::Theme(1).ink);
+        Check(L"Opacity safe", HighlightColors::Opacity(0) == 217 && HighlightColors::Opacity(2) == 255);
+        Check(L"Backspace edits normally", !SuggestionEngine::UndoKey(VK_BACK));
+        Check(L"Esc reverts", SuggestionEngine::UndoKey(VK_ESCAPE));
+        Check(L"dot replaces space", SuggestionEngine::ReplacesSpaceAfterCorrection(L'.'));
+        Check(L"context buona giornata", italian.Suggest(L"Buona giorn", true, true).middle == L"giornata");
+        Check(L"context una risposta", italian.Suggest(L"una risp", true, true).middle == L"risposta");
+        Check(L"context disabled", italian.Suggest(L"Buona giorn", true).middle != L"giornata");
+        Check(L"mobile off by default", !italian.Suggest(L"1 prog", true).middleIsActive);
+        auto mobileStart = italian.Suggest(L"prog", true, true);
+        Check(L"mobile at start", AfterSpace(L"prog", mobileStart) == L"Programma ");
+        Check(L"mobile space only", !SuggestionEngine::AppliesOnPunctuation(mobileStart, L','));
+        for (auto prefix : { L"1 buongio", L"1 appuntam", L"1 disponib", L"1 elettricist", L"1 organizzaz", L"1 appu", L"1 scri", L"1 risp", L"1 corr", L"1 gra", L"1 prog", L"1 stam" })
+        {
+            auto m = italian.Suggest(prefix, true, true);
+            Check(std::wstring(L"mobile completion ") + prefix + L" -> " + m.middle + L" " + m.why, m.middleIsActive && m.middleOnlyAddsLetters);
+        }
+        for (auto valid : { L"1 casa", L"1 grazie", L"1 immobilizzo", L"1 dom" })
+            Check(std::wstring(L"mobile protected ") + valid, !italian.Suggest(valid, true, true).middleIsActive);
+        italian.RememberItalian(L"progetto");
+        Check(L"one use stays neutral", italian.Suggest(L"il prog", true, true).middle == L"programma");
+        italian.RememberItalian(L"Progetto");
+        italian.RememberItalian(L"progetto");
+        Check(L"personal acceptance", italian.Suggest(L"il prog", true, true).middleIsActive);
+        Check(L"personal preference", italian.Suggest(L"il prog", true, true).middle == L"progetto");
+        Check(L"context before personal", italian.Suggest(L"in prog", true, true).middle == L"programma");
+        Check(L"personal disabled", italian.Suggest(L"il prog", true).middle == L"programma");
         Check(L"italian: keep a correct word", AfterSpace(L"1 buongiorno", italian.Suggest(L"1 buongiorno", true)) == L"1 buongiorno ");
         Check(L"italian: keep a correct inflected verb", AfterSpace(L"1 ritornavo", italian.Suggest(L"1 ritornavo", true)) == L"1 ritornavo ");
         Check(L"italian: keep another correct verb", AfterSpace(L"1 scambieresti", italian.Suggest(L"1 scambieresti", true)) == L"1 scambieresti ");

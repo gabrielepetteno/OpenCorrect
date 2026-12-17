@@ -1,174 +1,54 @@
-# Correttore Italiano — experimental development
+# OpenCorrect
 
-This is an experimental fork of [TapCorrect](https://github.com/tapcorrect/TapCorrect)
-by Arthur Engelmann. It adds preliminary Italian language support. It is not
-ready for installation: inherited installation and registration scripts are
-disabled while the fork's identity, automatic updates, quality and Windows
-integration are reviewed. Do not register a DLL from a writable development
-directory. See [the prototype notes](docs/ITALIAN-PROTOTYPE.md) for measured
-limitations and data sources.
+**Offline Italian autocorrect and predictive typing for Windows**
 
-The upstream documentation retained below describes **the original project**;
-its downloads and screenshots do not represent this experimental fork. No
-Italian release or installer is available yet. Code remains GPL-3.0; word-list
-licences and attribution are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+OpenCorrect is an independent fork of [TapCorrect](https://github.com/tapcorrect/TapCorrect) by Arthur Engelmann. [Gabriele Pettenò](https://github.com/gabrielepetteno) maintains this fork and its Italian language support.
 
-## Original project documentation: TapCorrect
+[Leggi in italiano](README.it.md) · [Try the preview](#try-the-preview) · [What's different](docs/COMPARISON.md) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
-**You know it from your phone. Now on your PC.**
+Type `perche` and press **Space** to get `perché`. Start typing `anch` and the suggestion bar can finish `anche`. After `buona `, click **giornata**, **serata** or **fortuna** to insert the next word. All three actions run locally without an account, API key or cloud model.
 
-A typo, Space, fixed. Nothing to get used to: no add-in, no extra window,
-right in the text field of every Windows app. You just type more relaxed.
+| Light | Night |
+| :---: | :---: |
+| ![White Windows suggestion bar showing Italian word completion](docs/images/Barra-Bianca.png) | ![Dark Windows suggestion bar showing Italian word completion](docs/images/Barra-Notte.png) |
 
-TapCorrect fixes typos as you type, the way a phone keyboard does: type
-`teh` and press Space, and it becomes `the`; press Backspace right after,
-and you get your word back. A small bar above the cursor shows the word as
-typed, the correction or completion, and a second suggestion. It works in
-English, German and Spanish, in browsers, Word, Notepad, chat apps and web editors.
+**Experimental source build for Windows x64.** There is no stable installer. The preview below runs in its own text box. The system-wide Windows Text Services Framework (TSF) component still needs compatibility and language-switching tests.
 
-**[Download](https://tapcorrect.com/download)** · [Website](https://tapcorrect.com) · **[☕ Buy me a coffee](https://tapcorrect.com/en/#coffee)**
+## What the fork adds
 
-![TapCorrect fixing typos as they are typed](docs/demo-en.gif)
+- **Italian spelling correction.** A 120,000-entry frequency list ranks candidates. Additional word forms protect valid spellings, including inflected verbs and attached pronouns such as `immobilizzo` and `riscrivilo`.
+- **Predictive text for a physical keyboard.** Optional completion on Space, local ranking by the previous word and three clickable next-word suggestions for supported Italian contexts. Unlisted contexts can produce no suggestions.
+- **Editing controls.** Space accepts a highlighted completion. Esc dismisses it or immediately restores the original. Backspace deletes normally. A period or comma after an accepted correction can replace the trailing space.
+- **Personalization.** Repeated dictionary words can move up the ranking after three uses in the same engine session. Choose a light, dark or petrol-colored theme, text size, highlight and opacity.
 
-- **Corrects while you type:** slips, swapped and missing letters, noun
-  capitals in German, sentence starts, contractions (`dont` -> `don't`,
-  `gehts` -> `geht's`).
-- **Learns your words:** a word you keep three times after undoing its
-  correction is learned. The settings window lists them; check the ones to
-  forget.
-- **Writes out shortcuts (optional, off by default):** `brgds` becomes
-  `Best regards`, `mfg` `Mit freundlichen Grüßen`; add your own in the
-  settings window. Backspace right after brings the shortcut back.
-- **Detects the language:** tick the languages you write in (English,
-  German, Spanish; Spanish is on by default on a Spanish Windows); the tray
-  sets one, and three clearly typed words of another switch it for that text.
-- **Stays out of the way:** never in password, URL, e-mail or number
-  fields; an app can be excluded with one click in the tray menu; Ctrl+Shift+Q turns it
-  off, Ctrl+Shift+W switches the language.
-- **Native and fast:** a Windows text service (TSF) written in C++, under a
-  millisecond per word. No account, no cloud.
+TapCorrect provides the native text service, core prediction engine, tray app and original English, German and Spanish support. See [the upstream baseline](https://github.com/tapcorrect/TapCorrect/tree/fb3277f8fa787df167601b1d09c5275247de1d47) and [the comparison with other Windows typing assistants](docs/COMPARISON.md).
 
-## Privacy
+## Try the preview
 
-Nothing you type leaves your PC. There is no telemetry and no account. The
-only network requests are the tray's update check, which reads one small
-signed text file with the newest version number, and for a newer version the
-download of the signed installer. Updates install in the background, without
-a prompt or notification. Learned words are stored
-in `%LOCALAPPDATA%\PredictiveInput\learned_words.txt`, a plain text file you
-can read and delete.
-
-## Install
-
-Download the installer from [tapcorrect.com/download](https://tapcorrect.com/download)
-(it comes from the
-[releases repository](https://github.com/tapcorrect/PredictiveInput-Releases))
-and run it. The installer isn't code-signed yet, so Windows SmartScreen asks once
-("More info" -> "Run anyway"); with Smart App Control turned on, Windows
-blocks unsigned programs entirely.
-
-After installing, TapCorrect runs in the notification area. Its menu has
-on/off, the language and a one-click switch for the app you were just in;
-"Settings..." opens a window with the rest: start with Windows, the bar,
-language detection, the highlight colour, excluded apps, learned words and
-updates. Menu and window are in German on a German Windows, otherwise in
-English.
-
-## Licence
-
-TapCorrect is **free and open source** under the
-[GNU General Public License v3.0](LICENSE).
-
-- **Free for everyone**, at home and at work.
-- You may read, build, change and share the code. A changed version you
-  pass on stays under the GPL-3.0, with its source code.
-
-The word lists in `resources/dictionaries/` are under CC BY-SA 4.0; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-"TapCorrect" and its icon are the project's own; a changed version must not
-use them.
-
-Copyright (C) 2026 Arthur Engelmann (https://tapcorrect.com)
-
-## Building from source
-
-Requirements: Windows 10 or 11 (x64), Visual Studio 2022 or newer with
-"Desktop development with C++" (the bundled CMake and Ninja are used).
+Use Windows x64, PowerShell 7, Visual Studio 2022 with Desktop development with C++ including CMake and Ninja, and the .NET 10 SDK. Run from a normal user shell.
 
 ```powershell
-.\scripts\build.ps1 -Config Release   # build + unit tests
-.\scripts\installer.ps1               # an installer in dist\ (needs Inno Setup 6)
+git clone https://github.com/gabrielepetteno/OpenCorrect.git
+cd OpenCorrect
+pwsh -NoProfile -File scripts/build.ps1 -Config Release
+dotnet build src/panel/OpenCorrect.csproj -c Release -o build/panel
+.\build\panel\OpenCorrect.Settings.exe --white-preview
 ```
 
-Install your build with that installer: it puts the files under Program
-Files, where only administrators can change them. The text service is
-loaded into every app, elevated ones included, so registering it straight
-from the build folder (`scripts\register.ps1`) lets any program that can
-write there run code in those apps. Do that only on a test machine or in
-Windows Sandbox (`scripts\e2e_sandbox.ps1` does).
+In **Prova di scrittura**, try `voglio anch` followed by Space. The preview leaves startup and tray settings untouched. [Panel details and checks](src/panel/README.md).
 
-Tests:
+![OpenCorrect Windows settings with a dark Italian suggestion bar](docs/images/settings.png)
 
-- `build.ps1` runs `prediction_tests.exe`, the unit tests of the suggestion
-  engine. `tests\suggestion_cases.txt` holds one "type this, press Space,
-  get that" case per line.
-- `scripts\e2e_sandbox.ps1` runs the typing tests in Windows Sandbox: real
-  keystrokes into Edge with a textarea and the common web editors
-  (ProseMirror, Slate, Lexical, Quill), so your own keyboard and mouse stay
-  free.
-- `scripts\measure_rules.ps1` measures how many typos of each kind get fixed
-  and how many correct words get changed by mistake.
+## Privacy and limitations
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
+Local prediction uses dictionaries and rules. Session ranking stays in memory. The separate learned-word feature can save individual words locally. The installed TSF component processes text inside supported apps. Keep diagnostic logging disabled for everyday writing.
 
-## Support
+For Italian tests select **Italiano** and turn automatic language detection off. Switching from English can cause unwanted changes. Names, valid words and app-specific text fields still need testing. See [audit results, dictionary sources and release blockers](docs/ITALIAN-PROTOTYPE.md).
 
-TapCorrect is open source and free for everyone: no ads, no data
-collection, and no company behind it; I pay the costs myself. For Windows
-to trust TapCorrect and stop warning about the installer, it needs a
-code-signing certificate that costs money every year. If TapCorrect saves
-you some typing, you can
-**[buy me a coffee ☕](https://tapcorrect.com/en/#coffee)**
-(any amount you like). It goes towards that certificate and
-towards new features.
+Do not register a development DLL or use the inherited TapCorrect packaging workflow to install this fork. The experimental installer refuses in-place upgrades. Upstream automatic updates are disabled.
 
-## Contributing
+## Contribute
 
-Bug reports with the word you typed and what you got are the most useful
-thing. Code contributions need a short contributor agreement; see
-[CONTRIBUTING.md](CONTRIBUTING.md). Security problems go privately to
-hello@tapcorrect.com, not into an issue; see [SECURITY.md](SECURITY.md).
-Please keep to the [code of conduct](CODE_OF_CONDUCT.md).
+A useful [issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new) includes a short invented phrase, language, app, keys pressed, actual result and expected result. Reports in English and Italian are welcome. Read [CONTRIBUTING](CONTRIBUTING.md) and [SECURITY](SECURITY.md).
 
----
-
-## Deutsch
-
-**Kennst du vom Handy. Jetzt am PC.** Vertippt, Leertaste, passt. Kein
-Umgewöhnen, kein Add-in, kein extra Fenster: Du schreibst einfach
-entspannter, in jeder Windows-App.
-
-TapCorrect korrigiert Tippfehler in jeder Windows-App so, wie es eine
-Handy-Tastatur tut: `haus` und Leertaste wird `Haus`, `nciht` wird `nicht`,
-Backspace direkt danach holt dein Wort zurück. Eine kleine Leiste über dem
-Cursor zeigt das getippte Wort, die Korrektur und einen zweiten Vorschlag.
-Deutsch und Englisch, auf Wunsch auch Spanisch, mit Großschreibung von
-Nomen und automatischer Spracherkennung. Auf Wunsch schreibt es auch Kürzel aus: `mfg` wird
-`Mit freundlichen Grüßen`, eigene Kürzel trägst du in den Einstellungen ein.
-
-![TapCorrect korrigiert beim Tippen](docs/demo-de.gif)
-
-Nichts, was du tippst, verlässt deinen PC. Kein Konto, keine Telemetrie.
-
-**Lizenz:** Kostenlos und Open Source unter der
-[GPL-3.0](LICENSE), privat und beruflich. Wer eine veränderte Fassung
-weitergibt, gibt sie ebenfalls unter der GPL-3.0 und mit Quellcode weiter.
-
-**Unterstützen:** TapCorrect ist Open Source und für alle kostenlos,
-ohne Firma dahinter; die Kosten trage ich selbst. Damit Windows nicht mehr
-warnt, braucht es ein Zertifikat, das jedes Jahr Geld kostet. Wenn dir
-TapCorrect Tipparbeit spart,
-[spendier mir einen Kaffee ☕](https://tapcorrect.com/#kaffee)
-(so viel du magst). Das hilft beim Zertifikat, damit
-Windows nicht mehr warnt, und bei neuen Funktionen.
+Code is licensed under [GPL-3.0](LICENSE). Dictionaries have their own [licenses and attribution](THIRD_PARTY_NOTICES.md). OpenCorrect is maintained independently of TapCorrect.

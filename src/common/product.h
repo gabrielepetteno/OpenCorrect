@@ -5,14 +5,14 @@
 namespace Product
 {
     constexpr wchar_t kInternalName[] = L"CorrettoreItaliano";
-    constexpr wchar_t kDisplayName[] = L"Correttore Italiano";
+    constexpr wchar_t kDisplayName[] = L"OpenCorrect";
 
     // TSF language profile description. The profile is registered under the
     // speech category, which Windows doesn't list in the Win+Space keyboard
     // switcher (see src/tip/registration.cpp), so this shouldn't normally
     // be visible anywhere - if it ever shows up in that list, something
     // about the registration regressed.
-    constexpr wchar_t kProfileName[] = L"Correttore Italiano";
+    constexpr wchar_t kProfileName[] = L"OpenCorrect";
 
     // The tray app's never-shown window (the installer closes the tray
     // through it - packaging/PredictiveInput.iss).

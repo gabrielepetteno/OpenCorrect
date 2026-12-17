@@ -12,8 +12,8 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "Correttore Italiano"
-            VALUE "ProductName", "Correttore Italiano"
+            VALUE "FileDescription", "OpenCorrect"
+            VALUE "ProductName", "OpenCorrect"
         END
     END
     BLOCK "VarFileInfo"

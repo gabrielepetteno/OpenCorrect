@@ -1,5 +1,7 @@
 #include "candidate_window.h"
 
+#include "../common/highlight_colors.h"
+
 #include <windowsx.h>
 #include <shellscalingapi.h>
 #include <algorithm>
@@ -7,18 +9,11 @@
 namespace
 {
     constexpr wchar_t kWindowClassName[] = L"PredictiveInputCandidateWindow";
-    constexpr int kBasePointSize = 11;     // at 96 DPI
+    constexpr int kBasePointSize = 10;     // at 96 DPI
     constexpr int kBasePaddingX = 14;      // at 96 DPI
-    constexpr int kBasePaddingY = 10;
-    constexpr int kBaseMinSegmentWidth = 52;
+    constexpr int kBasePaddingY = 9;
+    constexpr int kBaseMinSegmentWidth = 64;
     constexpr int kBaseMargin = 10;        // gap between the bar and the caret
-    constexpr int kBaseCornerRadius = 10;
-    // Dark enough that the default highlight (plain white) stands out.
-    constexpr COLORREF kBackgroundColor = RGB(224, 224, 227);
-    constexpr COLORREF kBorderColor = RGB(210, 210, 214);
-    constexpr COLORREF kTextColor = RGB(28, 28, 30);
-    constexpr COLORREF kHoverColor = RGB(222, 233, 255);
-    constexpr COLORREF kDividerColor = RGB(205, 205, 209);
 
     int Scale(int valueAt96Dpi, UINT dpi)
     {
@@ -90,6 +85,7 @@ CandidateWindow::~CandidateWindow()
 {
     if (_font != nullptr)
         DeleteObject(_font);
+    if (_bold) { DeleteObject(_bold); _bold = nullptr; }
     if (_hwnd != nullptr)
         DestroyWindow(_hwnd);
 }
@@ -101,6 +97,8 @@ void CandidateWindow::SetClickHandler(ClickHandler handler)
 
 void CandidateWindow::SetCandidates(std::wstring left, std::wstring middle, std::wstring right, bool middleActive)
 {
+    if (left.size() >= 2 && left.front() == L'"' && left.back() == L'"')
+        left = left.substr(1, left.size()-2);
     _candidates[0] = std::move(left);
     _candidates[1] = std::move(middle);
     _candidates[2] = std::move(right);
@@ -118,7 +116,7 @@ void CandidateWindow::EnsureWindow()
     // No WS_EX_TRANSPARENT here: this window needs to receive clicks. WS_EX_NOACTIVATE plus
     // the WM_MOUSEACTIVATE handler below still keep it from stealing focus.
     _hwnd = CreateWindowExW(
-        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         kWindowClassName, L"", WS_POPUP,
         0, 0, 0, 0,
         nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -134,15 +132,18 @@ void CandidateWindow::UpdateFontForDpi(UINT dpi)
 
     if (_font != nullptr)
         DeleteObject(_font);
+    if (_bold) { DeleteObject(_bold); _bold = nullptr; }
 
     LOGFONTW lf{};
-    lf.lfHeight = -MulDiv(kBasePointSize, static_cast<int>(dpi), 72);
+    lf.lfHeight = -MulDiv(kBasePointSize + 2 * (static_cast<int>(_style / 9) - 1), static_cast<int>(dpi), 72);
     lf.lfWeight = FW_NORMAL;
     lf.lfCharSet = DEFAULT_CHARSET;
     lf.lfQuality = CLEARTYPE_QUALITY;
     wcscpy_s(lf.lfFaceName, L"Segoe UI");
 
     _font = CreateFontIndirectW(&lf);
+    lf.lfWeight = FW_SEMIBOLD;
+    _bold = CreateFontIndirectW(&lf);
     _fontDpi = dpi;
 }
 
@@ -161,6 +162,7 @@ void CandidateWindow::Layout(UINT dpi)
     int maxHeight = 0;
     for (int i = 0; i < 3; ++i)
     {
+        SelectObject(dc, i == 1 && _bold ? _bold : _font);
         SIZE textSize{};
         GetTextExtentPoint32W(dc, _candidates[i].c_str(),
             static_cast<int>(_candidates[i].size()), &textSize);
@@ -191,6 +193,9 @@ void CandidateWindow::ShowAt(const RECT &caretRect)
     PerMonitorDpiScope perMonitor;
 
     UINT dpi = DpiForRect(caretRect);
+    unsigned style = _style;
+
+    SetLayeredWindowAttributes(_hwnd, 0, HighlightColors::Opacity(style / 3 % 3), LWA_ALPHA);
     Layout(dpi);
 
     int margin = Scale(kBaseMargin, dpi);
@@ -213,7 +218,7 @@ void CandidateWindow::ShowAt(const RECT &caretRect)
     SetWindowPos(_hwnd, HWND_TOPMOST, x, y, _barSize.cx, _barSize.cy,
         SWP_NOACTIVATE | SWP_SHOWWINDOW);
 
-    int cornerDiameter = 2 * Scale(kBaseCornerRadius, dpi);
+    int cornerDiameter = Scale(_style % 3 == 0 ? 30 : 16, dpi);
     HRGN rounded = CreateRoundRectRgn(0, 0, _barSize.cx + 1, _barSize.cy + 1, cornerDiameter, cornerDiameter);
     SetWindowRgn(_hwnd, rounded, TRUE); // ownership of rounded transfers here
 
@@ -257,13 +262,12 @@ void CandidateWindow::Paint(HDC hdc)
     RECT client;
     GetClientRect(_hwnd, &client);
 
-    HBRUSH bg = CreateSolidBrush(kBackgroundColor);
-    FillRect(hdc, &client, bg);
-    DeleteObject(bg);
+    const auto palette = HighlightColors::Theme(_style % 3);
+    const bool automatic = _activeFill == RGB(255,255,255);
+    HighlightColors::Surface(hdc, client, palette);
 
     HFONT oldFont = static_cast<HFONT>(SelectObject(hdc, _font));
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, kTextColor);
 
     for (int i = 0; i < 3; ++i)
     {
@@ -272,28 +276,25 @@ void CandidateWindow::Paint(HDC hdc)
         {
             // Persistent (not just on-hover) highlight for a live correction
             // Space will apply, in the color picked in the tray.
-            HBRUSH activeBrush = CreateSolidBrush(_activeFill);
-            FillRect(hdc, &seg, activeBrush);
-            DeleteObject(activeBrush);
+            HighlightColors::Pill(hdc, seg, automatic ? palette.accent : _activeFill, _style % 3 == 0);
         }
         else if (i == _hoveredIndex)
         {
-            HBRUSH hoverBrush = CreateSolidBrush(kHoverColor);
-            FillRect(hdc, &seg, hoverBrush);
-            DeleteObject(hoverBrush);
+            HighlightColors::Pill(hdc, seg, _style % 3 == 1 ? RGB(65,65,65) : RGB(223,235,244), _style % 3 == 0);
         }
 
-        SetTextColor(hdc, (i == 1 && _middleActive) ? _activeText : kTextColor);
+        SetTextColor(hdc, (i == 1 && _middleActive) ? (automatic ? palette.onAccent : _activeText) : palette.ink);
+        SelectObject(hdc, i == 1 && _bold ? _bold : _font);
         RECT textRect = seg;
         DrawTextW(hdc, _candidates[i].c_str(), static_cast<int>(_candidates[i].size()),
-            &textRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOCLIP);
+            &textRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-        if (i < 2)
+        if (i < 2 && !_middleActive && !_candidates[i].empty() && !_candidates[i+1].empty())
         {
-            HPEN dividerPen = CreatePen(PS_SOLID, 1, kDividerColor);
+            HPEN dividerPen = CreatePen(PS_SOLID, 1, palette.rim);
             HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, dividerPen));
-            MoveToEx(hdc, seg.right, 0, nullptr);
-            LineTo(hdc, seg.right, client.bottom);
+            MoveToEx(hdc, seg.right, client.bottom / 3, nullptr);
+            LineTo(hdc, seg.right, client.bottom * 2 / 3);
             SelectObject(hdc, oldPen);
             DeleteObject(dividerPen);
         }
@@ -304,8 +305,8 @@ void CandidateWindow::Paint(HDC hdc)
     // A subtle rounded border rather than a bold rectangle - the window's
     // own region (set in ShowAt) already clips it to the same rounded
     // shape, so this just needs to trace that same outline.
-    int cornerDiameter = 2 * Scale(kBaseCornerRadius, _fontDpi);
-    HPEN borderPen = CreatePen(PS_SOLID, 1, kBorderColor);
+    int cornerDiameter = Scale(_style % 3 == 0 ? 30 : 16, _fontDpi);
+    HPEN borderPen = CreatePen(PS_SOLID, 1, palette.rim);
     HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, borderPen));
     HBRUSH oldBrush = static_cast<HBRUSH>(SelectObject(hdc, GetStockObject(NULL_BRUSH)));
     RoundRect(hdc, 0, 0, client.right, client.bottom, cornerDiameter, cornerDiameter);
@@ -318,6 +319,9 @@ LRESULT CandidateWindow::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg)
     {
+    case WM_PRINTCLIENT:
+        if (wParam) Paint(reinterpret_cast<HDC>(wParam));
+        return 0;
     case WM_PAINT:
     {
         PAINTSTRUCT ps;

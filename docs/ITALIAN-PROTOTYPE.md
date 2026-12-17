@@ -58,20 +58,38 @@ until language switching and the remaining unwanted replacements are assessed.
 
 The upstream unit test for installer download cleanup failed once during
 development and passed on rerun; its intermittent failure remains unexplained.
-Windows Sandbox was not present on the host (Windows edition reported Core).
-There is a registered VMware VM, but it belongs to the user and was not
-started or modified for this experiment. At the user's request an older
-experimental build was installed under Program Files on the development PC.
-In Notepad, `abbandoare` became `Abbandonare` and Backspace restored the
-original; however, `immobilizzo` incorrectly became `Immobilizza`. The tray
-was stopped. A source change for the latter case passes an engine test but
-has not been installed or re-tested in the Windows text service. The
-experimental installer does not yet support safe in-place updates of loaded
-DLLs; never overwrite a service DLL loaded by running applications. The
-current installer source refuses an existing installation, fixes the target
-directory in the wizard and requests the fork tray to exit on uninstall.
-These are statically checked and compile, but have not yet been exercised
-end to end. The installer used on the development PC predates these guards.
+A previous build changed immobilizzo to immobilizza in Notepad. The engine
+now has a regression test for that case. The experimental installer refuses
+existing installations. In-place upgrades, uninstall and rollback still
+need testing. Never replace a mapped DLL while host apps are running.
+### Optional Italian completion on Space (local build, 2026-12-17)
+
+In General, enable **Completa con Spazio** and show the suggestion bar.
+For example, type `prog` and wait for `programma` in the middle, then press
+Space. Esc dismisses the bar before acceptance or reverts the most recent
+correction immediately afterwards. Backspace deletes normally. Typing a
+period directly after accepting replaces the trailing space.
+The extension requires a visible, matching suggestion, at least three letters
+and an unprotected prefix. For frequency-list entries the candidate must be
+at least 500 times as frequent (200 for context or personal preferences). Valid words and ambiguous prefixes can
+therefore stay unchanged. Disabling the option restores the original rules.
+
+Restart host applications after a service update. An existing process may still use the old DLL.
+
+### Context and appearance
+
+Italian mobile mode uses the previous word to rank dictionary candidates.
+A bounded per-engine counter favors dictionary words after three uses. It
+does not persist across app restarts. The separate learned-words feature
+still has its own persistent file. After a recognized word and a space,
+click one of three local suggestions (try "buona " or "grazie "). Unlisted
+contexts may show no bar. Next-word insertion checks the preceding text
+and a collapsed selection. Space alone does not accept a next word.
+
+In **Barra suggerimenti** choose Chiaro, Notte or HireFast.
+The first swatch follows the theme. Opacity applies to the actual window
+including text. The settings preview shows colors and size at full opacity.
+Glass uses gradients and alpha blending without backdrop blur.
 
 Inputs used for this experiment:
 
@@ -79,3 +97,7 @@ Inputs used for this experiment:
 - Wikipedia frequencies `itwiki-2022-08-30.txt`, SHA-256 `8b635861b251145fb67e650c7b603f5bd5986651d48dd258240e00edfde7302e`.
 - napolux Italian word list, SHA-256 `1fc0688a5cc60366d9e849580d1fe9f87fe7bf4c8c996f2d2e640ada3610bc03`.
 - Tatoeba Italian export, SHA-256 `84881101f51be88d26d4e5d8d9652595d853d77b2e09299d419edbbd54b26518`.
+
+### Windows bar visual revision
+The night preview uses a flat charcoal background, a semibold center and a cyan fill only when Space accepts the suggestion. Outer quotes are hidden. Run bar_shot.exe with a PNG path to compare passive and active states. Tested switching to Notte and restoring Chiaro.
+For the rounded white variant use bar_shot.exe white.png --light. Night mode retains its original corner radius.

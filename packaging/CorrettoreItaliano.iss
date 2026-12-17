@@ -6,9 +6,9 @@
 
 [Setup]
 AppId={{F26B229F-268D-4D13-8F6B-113BB912852D}
-AppName=Correttore Italiano (sperimentale)
+AppName=OpenCorrect (sperimentale)
 AppVersion=0.1.0
-AppPublisher=Correttore Italiano
+AppPublisher=OpenCorrect
 DefaultDirName={autopf}\CorrettoreItaliano
 UsePreviousAppDir=no
 DisableDirPage=yes
@@ -19,7 +19,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist
 OutputBaseFilename=CorrettoreItaliano-Experimental-Setup
-UninstallDisplayName=Correttore Italiano (sperimentale)
+UninstallDisplayName=OpenCorrect (sperimentale)
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
@@ -38,10 +38,10 @@ Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Correttore Italiano (sperimentale)"; Filename: "{app}\PredictiveInputTray.exe"
+Name: "{autoprograms}\OpenCorrect (sperimentale)"; Filename: "{app}\PredictiveInputTray.exe"
 
 [Run]
-Filename: "{app}\PredictiveInputTray.exe"; Description: "Avvia Correttore Italiano"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\PredictiveInputTray.exe"; Description: "Avvia OpenCorrect"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
 const
@@ -79,6 +79,6 @@ begin
       Exit;
     Sleep(100);
   end;
-  MsgBox('Chiudi Correttore Italiano prima di disinstallarlo.', mbError, MB_OK);
+  MsgBox('Chiudi OpenCorrect prima di disinstallarlo.', mbError, MB_OK);
   Abort();
 end;

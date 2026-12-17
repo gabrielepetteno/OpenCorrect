@@ -330,6 +330,11 @@ namespace LanguageState
         return result;
     }
 
+    unsigned BarStyle() { return ReadDwordFromRegistry(L"BarStyle", 12) % 27; }
+    void WriteBarStyle(unsigned style) { WriteDwordToRegistry(L"BarStyle", style % 27); }
+    bool MobileCompletion() { return ReadDwordFromRegistry(L"MobileCompletion", 0) != 0; }
+    void WriteMobileCompletion(bool on) { WriteDwordToRegistry(L"MobileCompletion", on ? 1 : 0); }
+
     bool IsShowPopupSetting()
     {
         return ReadShowPopupFromRegistry();

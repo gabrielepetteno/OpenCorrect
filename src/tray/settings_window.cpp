@@ -49,10 +49,11 @@ namespace
         kIdEnabled,
         kIdAutoStart,
         kIdShowPopup,
+        kIdMobile,
         kIdGuide,
         kIdAutoDetect,
         kIdLanguage,
-        kIdStrong,
+        kIdStrong, kIdTheme, kIdOpacity, kIdSize, kIdPreview,
         kIdApps,
         kIdWords,
         kIdForget,
@@ -121,6 +122,7 @@ namespace
     std::array<LanguageState::Language, LanguageState::kLanguageCount> g_writtenOrder;
     // The drop-down's languages, in its order: the ones written.
     std::vector<LanguageState::Language> g_languageChoices;
+    HWND g_styleFields[3], g_styleLabels[3], g_preview;
     HWND g_colorLabel, g_colorName, g_strong, g_swatches[HighlightColors::kCount];
     HWND g_appsNote, g_apps, g_appsSortLabel, g_appsSort;
     HWND g_wordsNote, g_words, g_wordsEmpty, g_forget, g_forgetAll, g_wordsSortLabel, g_wordsSort;
@@ -178,7 +180,7 @@ namespace
         HWND sub;
         HWND control;
     };
-    Row g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
+    Row g_rowMobile, g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
         g_rowDiagnostics, g_rowShortcuts;
 
     // The Keys page: a field per key (KeyFieldProc), the first one Space's,
@@ -230,7 +232,7 @@ namespace
         {
         case kGeneral: return Pick(L"General", L"Allgemein");
         case kLanguage: return Pick(L"Language", L"Sprache");
-        case kAppearance: return Pick(L"Appearance", L"Aussehen");
+        case kAppearance: return L"Barra suggerimenti";
         case kKeys: return Pick(L"Keys", L"Tasten");
         case kShortcuts: return Pick(L"Shortcuts", L"K\x00FCrzel");
         case kApps: return Pick(L"Excluded apps", L"Ausgeschlossene Apps");
@@ -390,6 +392,8 @@ namespace
         g_rowShowPopup = MakeRow(kGeneral, kIdShowPopup, Pick(L"Show the bar", L"Leiste anzeigen"),
             Pick(L"The three words above the cursor. Without it, Space still corrects.",
                 L"Die drei W\x00F6rter \x00FC" L"ber dem Cursor. Ohne Leiste korrigiert die Leertaste trotzdem."));
+        g_rowMobile = MakeRow(kGeneral, kIdMobile, L"Completa con Spazio",
+            L"Italiano: accetta il suggerimento centrale. Esc annulla.");
         g_guide = Button(kGeneral, kIdGuide, Pick(L"Open the quick guide", L"Kurzanleitung \x00F6" L"ffnen"));
 
         // Language: the languages written, then detection and the one to start with.
@@ -409,13 +413,22 @@ namespace
         g_languageNote = Label(kLanguage, L"", true);
 
         // Appearance
-        g_colorLabel = Label(kAppearance, Pick(L"Color of the word Space takes", L"Farbe des Worts, das die Leertaste nimmt"));
+        const wchar_t *names[] = {L"Tema", L"Opacit\x00E0", L"Testo"};
+        const wchar_t *values[][3] = {{L"Chiaro", L"Notte", L"HireFast"},
+            {L"85%", L"93%", L"100%"}, {L"Piccolo", L"Medio", L"Grande"}};
+        for (int j=0; j<3; ++j)
+        {
+            g_styleLabels[j] = Label(kAppearance,names[j]);
+            g_styleFields[j] = Add(kAppearance,L"COMBOBOX",L"",CBS_DROPDOWNLIST | WS_TABSTOP,kIdTheme+j);
+            for (auto v : values[j]) SendMessageW(g_styleFields[j],CB_ADDSTRING,0,reinterpret_cast<LPARAM>(v));
+        }
+        g_preview = Add(kAppearance,L"STATIC",L"",SS_OWNERDRAW,kIdPreview);
+        g_colorLabel = Label(kAppearance, L"Colore del suggerimento centrale");
         for (int i = 0; i < HighlightColors::kCount; ++i)
             g_swatches[i] = Add(kAppearance, L"BUTTON", ColorName(i), BS_OWNERDRAW | WS_TABSTOP, kIdSwatchBase + i);
         g_colorName = Label(kAppearance, L"", true);
-        g_rowStrong = MakeRow(kAppearance, kIdStrong, Pick(L"Strong colors", L"Kr\x00E4" L"ftige Farben"),
-            Pick(L"The full color with white letters instead of a light tint.",
-                L"Die volle Farbe mit wei\x00DF" L"er Schrift statt eines hellen Tons."));
+        g_rowStrong = MakeRow(kAppearance, kIdStrong, L"Colori intensi",
+            L"Scegli un colore diverso da Automatico per aumentare il contrasto.");
 
         // Keys
         g_keysNote = Label(kKeys, Pick(L"Click a field, then press the new key. Esc cancels.",
@@ -433,8 +446,8 @@ namespace
         g_keysReset = Button(kKeys, kIdKeysReset, Pick(L"Restore the defaults", L"Standard wiederherstellen"));
 
         // Excluded apps
-        g_appsNote = Label(kApps, Pick(L"Correttore Italiano does nothing in checked apps. The list shows the apps open now and "
-            L"those already excluded.", L"In abgehakten Apps macht Correttore Italiano nichts. Die Liste zeigt die offenen Apps "
+        g_appsNote = Label(kApps, Pick(L"OpenCorrect does nothing in checked apps. The list shows the apps open now and "
+            L"those already excluded.", L"In abgehakten Apps macht OpenCorrect nichts. Die Liste zeigt die offenen Apps "
             L"und die schon ausgeschlossenen."), true);
         g_apps = Add(kApps, WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
             WS_TABSTOP | WS_BORDER, kIdApps);
@@ -448,7 +461,7 @@ namespace
 
         // Shortcuts
         g_rowShortcuts = MakeRow(kShortcuts, kIdShortcutsOn, Pick(L"Write out shortcuts", L"K\x00FCrzel ausschreiben"),
-            Pick(L"Space turns \"mfg\" into \"Mit freundlichen Gr\x00FC\x00DF" L"en\". Backspace right after brings the "
+            Pick(L"Space turns \"mfg\" into \"Mit freundlichen Gr\x00FC\x00DF" L"en\". Esc right after brings the "
                 L"shortcut back.", L"Leertaste macht aus \x201Emfg\x201C \x201EMit freundlichen Gr\x00FC\x00DF" L"en\x201C. "
                 L"R\x00FC" L"cktaste direkt danach holt das K\x00FCrzel zur\x00FC" L"ck."));
         g_shortcutList = Add(kShortcuts, WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL |
@@ -475,7 +488,7 @@ namespace
         g_shortcutMessage = Label(kShortcuts, L"", true);
 
         // Learned words
-        g_wordsNote = Label(kWords, Pick(L"Words you kept (Backspace right after a correction) or typed three "
+        g_wordsNote = Label(kWords, Pick(L"Words you kept (Esc right after a correction) or typed three "
             L"times. Forgotten words are corrected again.", L"W\x00F6rter, die du dreimal behalten (R\x00FC"
             L"cktaste direkt nach einer Korrektur) oder dreimal getippt hast. Vergessene W\x00F6rter werden wieder korrigiert."), true);
         // Checkboxes: check the words to forget, then "Forget". A click
@@ -555,7 +568,8 @@ namespace
         PlaceRow(g_rowEnabled, top);
         PlaceRow(g_rowAutoStart, top + kRowHeight);
         PlaceRow(g_rowShowPopup, top + 2 * kRowHeight);
-        Place(g_guide, kContentLeft, top + 3 * kRowHeight + 20, 200, 32);
+        PlaceRow(g_rowMobile, top + 3 * kRowHeight);
+        Place(g_guide, kContentLeft, top + 4 * kRowHeight + 20, 200, 32);
 
         Place(g_writtenLabel, kContentLeft, top + 8, kContentWidth, 20);
         for (int i = 0; i < LanguageState::kLanguageCount; ++i)
@@ -572,6 +586,13 @@ namespace
             Place(g_swatches[i], kContentLeft + i * (kSwatch + 12), top + 38, kSwatch, kSwatch);
         Place(g_colorName, kContentLeft, top + 38 + kSwatch + 8, kContentWidth, 20);
         PlaceRow(g_rowStrong, top + 120);
+        for (int j=0; j<3; ++j)
+        {
+            int x = kContentLeft + j*kContentWidth/3;
+            Place(g_styleLabels[j],x,top+202,kContentWidth/3-12,22);
+            Place(g_styleFields[j],x,top+230,kContentWidth/3-12,150);
+        }
+        Place(g_preview,kContentLeft,top+310,kContentWidth-12,60);
 
         constexpr int kKeyRow = 44;
         constexpr int kFieldWidth = 210;
@@ -911,6 +932,7 @@ namespace
             InvalidateRect(field.field, nullptr, FALSE);
         SetToggle(g_rowEnabled.control, LanguageState::IsEnabledSetting());
         SetToggle(g_rowAutoStart.control, LanguageState::IsAutoStartEnabled());
+        SetToggle(g_rowMobile.control, LanguageState::MobileCompletion());
         SetToggle(g_rowShowPopup.control, LanguageState::IsShowPopupSetting());
         SetToggle(g_rowShortcuts.control, LanguageState::IsShortcutsSetting());
 
@@ -943,7 +965,10 @@ namespace
             SetWindowLongPtrW(g_swatches[i], GWLP_USERDATA, i == color ? 1 : 0);
             InvalidateRect(g_swatches[i], nullptr, FALSE);
         }
-        SetWindowTextW(g_colorName, ColorName(color));
+        SetWindowTextW(g_colorName, color ? ColorName(color) : L"Automatico (colore del tema)");
+        unsigned style = LanguageState::BarStyle();
+        for (auto field : g_styleFields) { SendMessageW(field,CB_SETCURSEL,style%3,0); style/=3; }
+        InvalidateRect(g_preview,nullptr,TRUE);
         // White has no strong version.
         SetToggle(g_rowStrong.control, highlight.strong, color != 0);
 
@@ -1390,6 +1415,10 @@ namespace
         case kIdEnabled: Send(kMenuIdEnabled); break;
         case kIdAutoStart: Send(kMenuIdAutoStart); break;
         case kIdShowPopup: Send(kMenuIdShowPopup); break;
+        case kIdMobile:
+            LanguageState::WriteMobileCompletion(!LanguageState::MobileCompletion());
+            SetToggle(g_rowMobile.control, LanguageState::MobileCompletion());
+            break;
         case kIdGuide: Send(kMenuIdGuide); break;
         case kIdAutoDetect: Send(kMenuIdAutoDetect); break;
         case kIdLanguage:
@@ -1411,6 +1440,16 @@ namespace
         case kIdWrittenBase + 3:
             Send(kMenuIdWrittenBase + static_cast<UINT>(g_writtenOrder[id - kIdWrittenBase]));
             FillShortcuts();
+            break;
+        case kIdTheme: case kIdOpacity: case kIdSize:
+            if (code == CBN_SELCHANGE)
+            {
+                unsigned value = 0;
+                for (int j=2; j>=0; --j)
+                    value = 3*value + static_cast<unsigned>(SendMessageW(g_styleFields[j],CB_GETCURSEL,0,0));
+                LanguageState::WriteBarStyle(value);
+                InvalidateRect(g_preview,nullptr,TRUE);
+            }
             break;
         case kIdStrong: Send(kMenuIdHighlightStrong); break;
         case kIdAppsSort:
@@ -1564,7 +1603,37 @@ namespace
         case WM_DRAWITEM:
         {
             auto *item = reinterpret_cast<const DRAWITEMSTRUCT *>(lParam);
-            if (item->CtlType == ODT_LISTBOX)
+            if (item->CtlID == kIdPreview)
+            {
+                auto dc = item->hDC;
+                int saved = SaveDC(dc);
+                RECT r = item->rcItem;
+                FillRect(dc,&r,GetSysColorBrush(COLOR_WINDOW));
+                unsigned style = LanguageState::BarStyle();
+                auto b = HighlightColors::Theme(style%3);
+                auto h = LanguageState::HighlightSetting();
+                auto colors = HighlightColors::Resolve(h.color,h.strong);
+                int diameter = style % 3 == 0 ? r.bottom * 5 / 6 : r.bottom * 4 / 9;
+                auto clip = CreateRoundRectRgn(0,0,r.right,r.bottom,diameter,diameter);
+                SelectClipRgn(dc,clip);
+                DeleteObject(clip);
+                HighlightColors::Surface(dc,r,b);
+                SetBkMode(dc,TRANSPARENT);
+                HFONT font = CreateFontW(-Scale(13+3*static_cast<int>(style/9)),0,0,0,FW_MEDIUM,0,0,0,
+                    DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+                SelectObject(dc,font);
+                const wchar_t *sample[] = {L"giorn",L"giornata",L"giorno"};
+                for (int j=0; j<3; ++j)
+                {
+                    RECT box{j*r.right/3,0,(j+1)*r.right/3,r.bottom};
+                    if (j==1) HighlightColors::Pill(dc,box,h.color ? colors.fill : b.accent,style%3==0);
+                    SetTextColor(dc,j==1 ? (h.color ? colors.text : b.onAccent) : b.ink);
+                    DrawTextW(dc,sample[j],-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+                }
+                RestoreDC(dc,saved);
+                DeleteObject(font);
+            }
+            else if (item->CtlType == ODT_LISTBOX)
                 DrawNavItem(item);
             else if (item->CtlID >= kIdSwatchBase && item->CtlID < kIdSwatchBase + HighlightColors::kCount)
                 DrawSwatch(item, static_cast<int>(item->CtlID - kIdSwatchBase));
