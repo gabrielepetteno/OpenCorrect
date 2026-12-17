@@ -14,6 +14,7 @@ add_library(PredictiveInputTIP SHARED
     guids.h
     PredictiveInputTIP.def
     ../common/typing_memory.cpp
+    ../common/personal_language.cpp
     ../common/product.h
     ../common/logging.h
     ../common/logging.cpp
@@ -53,7 +54,7 @@ target_link_libraries(PredictiveInputTIP PRIVATE
     ole32
     oleaut32
     uuid
-    advapi32
+    advapi32 crypt32
     user32
     gdi32
     comctl32

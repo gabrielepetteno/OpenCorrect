@@ -20,6 +20,7 @@ add_executable(PredictiveInputTray WIN32
     installer_file.cpp
     resource.rc
     ../common/typing_memory.cpp
+    ../common/personal_language.cpp
     ../common/product.h
     ../common/language_state.h
     ../common/language_state.cpp
@@ -56,7 +57,7 @@ target_link_libraries(PredictiveInputTray PRIVATE
     ole32
     user32
     shell32
-    advapi32
+    advapi32 crypt32
     gdi32
     shcore
     imm32

@@ -544,6 +544,8 @@ void TextService::NoticeFinishedWord(std::wstring_view textBeforeCaret, const Su
         if (&engine == &_italian && LanguageState::MobileCompletion())
         {
             _italian.RememberItalian(word);
+            if (_memory.Learning() && !_pasting && !_clickedSinceKey)
+                _memory.sequence.Finish(engine, textBeforeCaret, word);
             auto mark = textBeforeCaret.substr(textBeforeCaret.size() - 1);
             if (!_pasting && TypingMemory::IsMark(mark) && _italian.GetPredictor().GetDictionary().Contains(word))
                 _memory.Record(TypingMemory::Key(TypingMemory::Kind::Mark, word, mark));
@@ -761,6 +763,7 @@ try
     _keptWord = {};
     DropUndoneWord(L"left");
     _lastWordAtCaret.clear();
+    _memory.sequence = {};
 
     if (_threadMgr != nullptr)
     {
@@ -1001,6 +1004,7 @@ try
     _wordKeysPending = 0;
     _lettersInARow = 0;
     _typedWords.Clear();
+    _memory.sequence = {};
     _nextWords.clear();
     _nextSuffix.clear();
 
@@ -1231,6 +1235,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
     }
     if (!LanguageState::IsActive() || !proseField)
     {
+        _memory.sequence = {};
         // Tray app not running, or running with the feature turned off:
         // act as if this TIP weren't installed at all. No registry
         // fallback here on purpose (unlike LanguageState::Read()) - see
@@ -1357,6 +1362,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         if ((_pasting || untyped) && !suggestions.word.empty())
             _dismissedWord = suggestions.word;
         bool dismissed = FollowDismissedWord(suggestions);
+        if (dismissed || _pasting || untyped) _memory.sequence = {};
         if (dismissed)
         {
             _keptWord = {};
@@ -1377,6 +1383,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
     }
     else
     {
+        _memory.sequence = {};
         // A selection, or unreadable: typing starts over from the next word.
         _typingBaselineKnown = false;
     }
@@ -1394,6 +1401,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         LanguageState::IsPopupVisible())
     {
         _nextWords = _italian.NextItalian(at.before);
+        _memory.Predict(_italian, at.before, _nextWords);
         _memory.Preferences().Rank(at.before, _nextWords);
     }
     if (_nextWords.size() == 3)
@@ -1505,14 +1513,17 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     out.suggestions = EngineFor(out.language).Suggest(out.before, out.reachesDocumentStart,
         out.language == LanguageDetector::Language::Italian && LanguageState::IsPopupVisible() && LanguageState::MobileCompletion());
 
+    const bool italian = out.language == LanguageDetector::Language::Italian;
+    if (italian) _memory.Refresh();
+    if (!italian || !LanguageState::MobileCompletion())
+        _memory.sequence = {};
+    else if (_memory.Learning() && wordAtCaretTyped && LanguageState::IsPopupVisible())
+        _memory.Personalize(_italian, out.before, out.suggestions);
+
     if (detect)
         _detector.ProtectOtherLanguages(out.suggestions, out.language, languages, _italian);
 
-    if (out.language == LanguageDetector::Language::Italian)
-    {
-        _memory.Refresh();
-        _memory.Preferences().Protect(out.suggestions);
-    }
+    if (italian) _memory.Preferences().Protect(out.suggestions);
 
     if (out.suggestions.word.empty())
     {
@@ -1693,8 +1704,11 @@ bool TextService::RunSteps(const std::shared_ptr<StepwiseReplace> &steps)
             return true;
         }
         bool queued = false;
-        RequestWriteSession(steps->pic.get(), session, L"step", &queued);
+        HRESULT hr = RequestWriteSession(steps->pic.get(), session, L"step", &queued);
         session->Release();
+        // A refused write has no callback to finish the plan. Let the host
+        // handle the key instead of retrying an unchanged plan indefinitely.
+        if (FAILED(hr)) return false;
         if (queued)
         {
             steps->chained = true;
@@ -1844,7 +1858,12 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
             steps->range = HoldRef(at.wordRange);
             steps->text = text;
             steps->keyFollows = keyPasses;
-            steps->done = [self, word, chosen, trailing, keyPasses, learnIfKept, event, why, how, italian = at.language == LanguageDetector::Language::Italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
+            // Only a case change at the very start is still a manually
+            // typed word. Never count expansions or autocorrections as input.
+            const bool initialCase = action != KeyAction::TakeRight && at.reachesDocumentStart &&
+                at.before == word && word.size() == chosen.size() && !leftAlone &&
+                CompareStringOrdinal(word.c_str(), -1, chosen.c_str(), -1, TRUE) == CSTR_EQUAL;
+            steps->done = [self, word, chosen, initialCase, trailing, keyPasses, learnIfKept, event, why, how, italian = at.language == LanguageDetector::Language::Italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
             {
                 if (!ok)
                 {
@@ -1874,6 +1893,11 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                 Logging::Debug(L"Autocorrect: [" + Logging::Text(word) + L"] -> [" + Logging::Text(chosen + trailing) + L"]");
                 self->Note(event, how, { word, chosen }, why);
                 self->_typedWords.Add(chosen);
+                if (italian && initialCase && self->_memory.Learning() && !self->_pasting &&
+                    self->_focusedContext == st.pic.get())
+                    self->_memory.sequence.Finish(self->_italian, chosen + trailing, chosen);
+                else
+                    self->_memory.sequence = {};
             };
             steps->Step(ec);
             self->NoteOwnEdit(ec, *steps);
@@ -1998,23 +2022,36 @@ bool TextService::PunctuationApplies(WPARAM vk) const
     return !_currentWord.empty() && SuggestionEngine::AppliesOnPunctuation(current, CorrectingPunctuationFor(vk));
 }
 
-bool TextService::AcceptCandidate(int index, wchar_t trailing)
+bool TextService::CanAcceptTab() const
+{
+    if (!_caretOverlay.IsVisible() || _clickedSinceKey || !LanguageState::IsPopupVisible()) return false;
+    UINT modifiers = (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
+        (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) | (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0) |
+        (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ? MOD_WIN : 0);
+    return !Shortcuts::TabChoice(LanguageState::AcceptWithTab(), true, modifiers,
+        _currentWord, _middleSuggestion, _nextWords).empty();
+}
+
+bool TextService::AcceptCandidate(int index, wchar_t trailing, bool viaTab)
 {
     if (index < 0 || index > 2)
         return false;
+    _memory.sequence = {};
     if (_focusedContext && _currentWord.empty() && _nextWords.size()==3 && KeysAreOurs())
     {
         auto steps = std::make_shared<StepwiseReplace>();
         steps->pic = HoldRef(_focusedContext);
         auto self = HoldRef(this);
         auto choice = _nextWords[index==0 ? 1 : index==1 ? 0 : 2];
+        if (choice.empty()) return false;
         steps->text = choice + L" ";
         bool punctuation = TypingMemory::IsMark(choice);
         auto preference = TypingMemory::Key(punctuation ? TypingMemory::Kind::Mark : TypingMemory::Kind::Choice,
             TypingMemory::LastWord(_nextSuffix), choice);
-        steps->before = [self, suffix = _nextSuffix, punctuation](TfEditCookie ec, StepwiseReplace &st)
+        steps->before = [self, suffix = _nextSuffix, punctuation, viaTab](TfEditCookie ec, StepwiseReplace &st)
         {
             if (self->_focusedContext != st.pic.get() || !self->KeysAreOurs()) return;
+            if (viaTab && !IsProseField(st.pic.get(), ec)) return;
             auto range = RangeBeforeCaret(ec, st.pic.get(), suffix);
             if (!range) return;
             // Match the full suffix first. When a mark was clicked only
@@ -2072,7 +2109,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
     const wchar_t *event = index == 0 ? L"keep" : index == 2 ? L"right" :
         MiddleKind(_middleOnlyAddsLetters, original, _middleSuggestion);
     std::wstring offered = index == 0 ? _middleSuggestion : replacement;
-    std::wstring how = index == 0 && _middleIsAutocorrect ? L"click active" : L"click";
+    std::wstring how = viaTab ? L"tab" : index == 0 && _middleIsAutocorrect ? L"click active" : L"click";
     const wchar_t *why = index == 2 ? L"" : _middleWhy;
     // The undo record covers the trailing character too: Esc right
     // after "the," gives back "teh", as after "the " - it undoes what the
@@ -2090,10 +2127,16 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
     // The word by its text right before the caret, as a key would find it
     // (the range from the last refresh may have drifted); that range if
     // the text isn't there.
-    steps->before = [original, stored](TfEditCookie ec, StepwiseReplace &st)
+    steps->before = [self, original, stored, viaTab](TfEditCookie ec, StepwiseReplace &st)
     {
-        ITfRange *range = RangeBeforeCaret(ec, st.pic.get(), original);
-        st.range = range != nullptr ? TakeRef(range) : stored;
+        // A delayed Tab must never write through a cached range after the
+        // user moves the caret, changes fields or selects other text.
+        if (viaTab && (self->_focusedContext != st.pic.get() || !self->KeysAreOurs() ||
+                       !IsProseField(st.pic.get(), ec))) return;
+        if (auto range = RangeBeforeCaret(ec, st.pic.get(), original))
+            st.range = TakeRef(range);
+        else if (!viaTab)
+            st.range = stored;
     };
     steps->done = [self, replacement, original, isCorrection, learnIfKept, event, why, offered, how, italian = _typingLanguage == LanguageDetector::Language::Italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
     {
@@ -2244,6 +2287,7 @@ try
 {
     // See ActivateEx: losing foreground means another (keyboard) text
     // service now owns the keys, and we stay out of its way.
+    if (!fForeground) _memory.sequence = {};
     LogInProcess(fForeground ? L"became the foreground key sink" : L"lost the foreground key sink");
     return S_OK;
 }
@@ -2311,6 +2355,13 @@ try
         return S_OK;
     }
 
+    if (wParam == VK_TAB)
+    {
+        const bool repeat = (lParam & (1L << 30)) != 0;
+        *pfEaten = (repeat ? _pendingEatenVk == VK_TAB : CanAcceptTab()) ? TRUE : FALSE;
+        return S_OK;
+    }
+
     // Space and marks stay the app's keys, whatever they correct: see
     // ApplyKeyAtCaret.
     return S_OK;
@@ -2349,6 +2400,7 @@ try
     }
     if (!KeysAreOurs())
     {
+        _memory.sequence = {};
         _tap = {};
         return S_OK;
     }
@@ -2410,11 +2462,54 @@ try
     else if (!deadKey)
         _lettersInARow = 0;
 
+    // A word must survive the next key. Backspace, Esc, navigation,
+    // injected packets and shortcuts discard it and break the sequence.
+    if (!_memory.Learning() || !LanguageState::MobileCompletion() || ctrl || alt)
+        _memory.sequence = {};
+    else if (wParam == VK_PACKET)
+        _memory.sequence.RejectWord();
+    else if (letter)
+        _memory.Confirm(true);
+    else if (!deadKey)
+    {
+        auto sep = wParam == VK_SPACE ? L' ' : CorrectingPunctuationFor(wParam);
+        if (sep == L' ' || TypingMemory::IsMark(std::wstring_view(&sep, 1)))
+        {
+            _memory.Confirm();
+            _memory.sequence.Boundary(lettersBefore, sep);
+        }
+        else
+        {
+            if (wParam == VK_RETURN) _memory.Confirm();
+            _memory.sequence = {};
+        }
+    }
+
     if (wParam == VK_BACK)
     {
         ClearPendingCorrection();
         return S_OK;
     }
+    if (wParam == VK_TAB)
+    {
+        // Holding Tab must not accept a stream of predicted words.
+        if ((lParam & (1L << 30)) && _pendingEatenVk == VK_TAB)
+        {
+            *pfEaten = TRUE;
+            return S_OK;
+        }
+        if (!(lParam & (1L << 30)) && CanAcceptTab())
+        {
+            ClearPendingCorrection();
+            if (AcceptCandidate(1, L' ', true))
+            {
+                _pendingEatenVk = VK_TAB;
+                *pfEaten = TRUE;
+            }
+            return S_OK;
+        }
+    }
+
     // The keep key (Esc): the popup goes, and the word stays as typed.
     LanguageState::BarKeys keys = LanguageState::ReadBarKeys();
     if (!_lastCorrection.active && IsKeyNow(keys.keep, wParam) && (!_currentWord.empty() || _caretOverlay.IsVisible()))
@@ -2697,6 +2792,7 @@ try
                 it->second->_typing = false;
                 it->second->_clickedSinceKey = true;
                 it->second->_lettersInARow = 0;
+                it->second->_memory.sequence = {};
                 it->second->_caretOverlay.HideFromAnyThread();
             }
             break;

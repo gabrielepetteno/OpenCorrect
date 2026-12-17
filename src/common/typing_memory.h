@@ -2,6 +2,10 @@
 
 #include "../prediction/suggestion_engine.h"
 #include <array>
+#if defined(_WIN32) && !defined(OC_PROFILE_ONLY)
+#include "personal_language.h"
+#include <memory>
+#endif
 
 namespace TypingMemory
 {
@@ -25,19 +29,32 @@ namespace TypingMemory
     inline constexpr wchar_t kPath[] = L"Software\\CorrettoreItaliano\\TypingMemory";
 #ifdef OC_MEMORY_TEST
     bool TestStorage();
+    bool TestPersonalStorage(const SuggestionEngine &engine);
 #endif
     bool Enabled();
     bool Configure(bool enabled, bool reset);
 
+#if defined(_WIN32) && !defined(OC_PROFILE_ONLY)
+    bool SequencesEnabled();
+    bool SetSequencesEnabled(bool enabled);
+    struct Cache;
     class Session
     {
     public:
+        Personal::Stream sequence;
+        bool Learning() const { return _cache != nullptr; }
+        void Confirm(bool nextLetter = false);
+        void Predict(const SuggestionEngine &, std::wstring_view, std::vector<std::wstring> &) const;
+        void Personalize(const SuggestionEngine &, std::wstring_view, Suggestions &) const;
         void Refresh();
         void Record(uint64_t key);
         const Profile &Preferences() const { return _profile; }
     private:
+        std::shared_ptr<Cache> _cache;
+        uint64_t _nextSync = 0;
         Profile _profile;
         uint32_t _epoch = 0;
         uint64_t _refreshAfter = 0;
     };
+#endif
 }

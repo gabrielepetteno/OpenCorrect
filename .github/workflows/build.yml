@@ -27,6 +27,9 @@ jobs:
       - name: Offline training fixture
         run: python -B tests/test_context.py
 
+      - name: Validate Windows icons
+        run: python -B tests/test_tray.py
+
       - name: Verify experimental installer isolation
         shell: pwsh
         run: ./tests/check_fork_installer.ps1
@@ -53,8 +56,8 @@ jobs:
           }
           & $compiler /Q packaging/CorrettoreItaliano.iss
           if ($LASTEXITCODE) { throw 'Inno Setup failed' }
-          $setup = Get-Item 'dist/OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe'
-          if ($setup.VersionInfo.FileVersionRaw.ToString() -ne '2.0.0.2') {
+          $setup = Get-Item 'dist/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe'
+          if ($setup.VersionInfo.FileVersionRaw.ToString() -ne '2.0.0.3') {
             throw 'Unexpected installer version'
           }
           (Get-FileHash $setup.FullName).Hash
@@ -64,4 +67,4 @@ jobs:
         with:
           name: OpenCorrect-Windows-x64
           if-no-files-found: error
-          path: dist/OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe
+          path: dist/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe

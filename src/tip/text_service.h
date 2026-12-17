@@ -134,8 +134,9 @@ private:
     // when it was, so a failed replacement never swallows a keystroke.
     // trailing: what goes after the word - a space, or the punctuation
     // mark whose key applied a correction (see CorrectingPunctuationFor).
-    // Used for clicks on the bar; keys go through ApplyKeyAtCaret.
-    bool AcceptCandidate(int index, wchar_t trailing = L' ');
+    // Clicks and explicit Tab take the candidate displayed by the bar.
+    bool AcceptCandidate(int index, wchar_t trailing = L' ', bool viaTab = false);
+    bool CanAcceptTab() const;
 
     // The word right before the caret and what to suggest for it, read
     // fresh - in the language detected from the text before it, on the

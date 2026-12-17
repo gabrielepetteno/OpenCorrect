@@ -29,6 +29,8 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <objidl.h>
+#include <gdiplus.h>
 #include <algorithm>
 #include <cwctype>
 #include <cstdio>
@@ -73,7 +75,7 @@ namespace
     // "Ctrl+Shift+Q", or "Strg+Umschalt+Q" as a German keyboard says it.
     std::wstring ShortcutLabel(Shortcuts::Action action)
     {
-        return Shortcuts::Name(Shortcuts::Read(action), TrayText::German());
+        return Shortcuts::Name(Shortcuts::Read(action), TrayText::German(), TrayText::Italian());
     }
 
     NOTIFYICONDATAW g_notifyIconData{};
@@ -152,10 +154,10 @@ namespace
     std::wstring VersionText()
     {
         constexpr char version[] = PI_VERSION;
-        std::wstring text = sizeof(version) > 1 ? L"Version " + std::wstring(version, version + sizeof(version) - 1)
-                                                : std::wstring(Pick(L"Development build", L"Entwicklungsversion"));
+        std::wstring text = sizeof(version) > 1 ? Pick(L"Version ", L"Version ", L"Versione ") + std::wstring(version, version + sizeof(version) - 1)
+                                                : std::wstring(Pick(L"Development build", L"Entwicklungsversion", L"Versione di sviluppo"));
         if (Diagnostics::IsAvailableInThisBuild())
-            text += Pick(L" (diagnostics)", L" (Diagnose)");
+            text += Pick(L" (diagnostics)", L" (Diagnose)", L" (diagnostica)");
         return text;
     }
 
@@ -268,7 +270,7 @@ namespace
     {
         std::wstring shortcut = ShortcutLabel(action);
         if (!registered)
-            shortcut += Pick(L" (in use by another app)", L" (von einer anderen App belegt)");
+            shortcut += Pick(L" (in use by another app)", L" (von einer anderen App belegt)", L" (in uso in un\u2019altra app)");
         return std::wstring(label) + L"\t" + shortcut;
     }
 
@@ -278,15 +280,13 @@ namespace
     void UpdateTrayIcon()
     {
         bool enabled = LanguageState::IsEnabledSetting();
-        HICON icon = TrayIcon::Create(TrayIcon::NotificationAreaIconSize(),
-            TrayIcon::TaskbarUsesLightTheme() ? TrayIcon::Style::LightTaskbar : TrayIcon::Style::DarkTaskbar,
-            enabled);
+        HICON icon = TrayIcon::Create(TrayIcon::NotificationAreaIconSize(), enabled);
         if (icon != nullptr)
             g_notifyIconData.hIcon = icon;
 
         std::wstring tip = std::wstring(Product::kDisplayName) + L" \x2014 " + LanguageName(LanguageState::Read());
         if (!enabled)
-            tip += Pick(L" (off)", L" (aus)");
+            tip += Pick(L" (off)", L" (aus)", L" (disattivato)");
         tip += wchar_t(0x000A) + VersionText();
         wcsncpy_s(g_notifyIconData.szTip, tip.c_str(), _TRUNCATE);
         Shell_NotifyIconW(NIM_MODIFY, &g_notifyIconData);
@@ -350,8 +350,8 @@ namespace
     {
         bool exclude = !AppExclusions::IsExcluded(app.exe);
         AppExclusions::SetExcluded(app, exclude);
-        g_osd.Show((exclude ? Pick(L"Autocorrect off in ", L"Autokorrektur aus in ")
-                            : Pick(L"Autocorrect on in ", L"Autokorrektur an in ")) + app.displayName);
+        g_osd.Show((exclude ? Pick(L"Autocorrect off in ", L"Autokorrektur aus in ", L"Correzione disattivata in ")
+                            : Pick(L"Autocorrect on in ", L"Autokorrektur an in ", L"Correzione attivata in ")) + TrayText::AppName(app));
     }
 
     void SetExcluded(const AppExclusions::App &app, bool excluded)
@@ -396,8 +396,8 @@ namespace
             learned.Remove(word);
         if (!LearnedWordsFile::Write(learned.Serialize()))
             return;
-        g_osd.Show(words.size() == 1 ? Pick(L"Forgotten: ", L"Vergessen: ") + words[0]
-            : Pick(L"Forgotten: ", L"Vergessen: ") + std::to_wstring(words.size()) + Pick(L" words", L" W\x00F6rter"));
+        g_osd.Show(words.size() == 1 ? Pick(L"Forgotten: ", L"Vergessen: ", L"Rimozione dal dizionario \u2014 ") + words[0]
+            : Pick(L"Forgotten: ", L"Vergessen: ", L"Rimozione dal dizionario \u2014 ") + std::to_wstring(words.size()) + Pick(L" words", L" W\x00F6rter", L" parole"));
     }
 
     // A question is asked over the settings window when it's in front.
@@ -412,7 +412,11 @@ namespace
     void ForgetAllWords(HWND hwnd)
     {
         size_t count = LearnedWordList().size();
-        std::wstring question = TrayText::German()
+        std::wstring question = TrayText::Italian()
+            ? std::wstring(count == 1 ? L"Rimuovere la parola appresa?" :
+                L"Rimuovere tutte le parole apprese (" + std::to_wstring(count) + L")?") +
+                L"\n\nOpenCorrect riprender\u00e0 a correggerle."
+            : TrayText::German()
             ? L"Alle " + std::to_wstring(count) + (count == 1 ? L" gelernte Wort vergessen?" : L" gelernten W\x00F6rter vergessen?") +
                 L"\n\nSie werden dann wieder korrigiert wie jedes Wort, das das W\x00F6rterbuch nicht kennt."
             : L"Forget all " + std::to_wstring(count) + (count == 1 ? L" learned word?" : L" learned words?") +
@@ -421,7 +425,7 @@ namespace
                 MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND) != IDYES)
             return;
         if (LearnedWordsFile::Write(""))
-            g_osd.Show(Pick(L"Learned words forgotten", L"Gelernte W\x00F6rter vergessen"));
+            g_osd.Show(Pick(L"Learned words forgotten", L"Gelernte W\x00F6rter vergessen", L"Parole apprese rimosse"));
     }
 
     void ToggleDiagnostics()
@@ -447,7 +451,7 @@ namespace
 
     void ClearDiagnosticsFile(HWND hwnd)
     {
-        if (MessageBoxW(DialogOwner(hwnd), Pick(L"Empty the diagnostics file?", L"Die Diagnosedatei leeren?"), Product::kDisplayName,
+        if (MessageBoxW(DialogOwner(hwnd), Pick(L"Empty the diagnostics file?", L"Die Diagnosedatei leeren?", L"Svuotare il file di diagnostica?"), Product::kDisplayName,
             MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND) != IDYES)
         {
             return;
@@ -476,11 +480,6 @@ namespace
         RegSetValueExW(key, name, 0, REG_SZ, reinterpret_cast<const BYTE *>(value.c_str()),
             static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
         RegCloseKey(key);
-    }
-
-    bool IsGermanUi()
-    {
-        return TrayText::German();
     }
 
     ULONGLONG ReadInstalledAt()
@@ -532,7 +531,7 @@ namespace
     {
         POINT pt;
         GetCursorPos(&pt);
-        bool german = IsGermanUi();
+        bool german = TrayText::German();
 
         HMENU menu = CreatePopupMenu();
         Updater::CheckSoon();
@@ -543,7 +542,7 @@ namespace
         if (!stale.empty())
         {
             AppendMenuW(menu, MF_STRING | MF_GRAYED, 0,
-                MenuText(Pick(L"Still on the old version: ", L"Noch alte Version: ") +
+                MenuText(Pick(L"Still on the old version: ", L"Noch alte Version: ", L"Riapri per aggiornare \u2014 ") +
                     StaleApps::JoinNames(stale, german)).c_str());
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         }
@@ -552,10 +551,10 @@ namespace
         if (!notYet.empty())
         {
             AppendMenuW(menu, MF_STRING | MF_GRAYED, 0,
-                MenuText(Pick(L"Not active yet in: ", L"Noch nicht aktiv in: ") + StaleApps::JoinNames(notYet, german)).c_str());
+                MenuText(Pick(L"Not active yet in: ", L"Noch nicht aktiv in: ", L"Riapri per attivare \u2014 ") + StaleApps::JoinNames(notYet, german)).c_str());
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         }
-        std::wstring enabledLabel = WithShortcut(Pick(L"Enabled", L"Aktiviert"), Shortcuts::Action::ToggleEnabled,
+        std::wstring enabledLabel = WithShortcut(Pick(L"Enabled", L"Aktiviert", L"Correzione automatica"), Shortcuts::Action::ToggleEnabled,
             g_toggleEnabledHotkeyRegistered);
         AppendMenuW(menu, MF_STRING | (LanguageState::IsEnabledSetting() ? MF_CHECKED : 0),
             kMenuIdEnabled, enabledLabel.c_str());
@@ -572,24 +571,26 @@ namespace
             AppendMenuW(menu, MF_STRING | (current == language ? MF_CHECKED : 0), id, label.c_str());
         }
         AppendMenuW(menu, MF_STRING | (LanguageState::IsAutoDetectSetting() ? MF_CHECKED : 0), kMenuIdAutoDetect,
-            Pick(L"Detect the language", L"Sprache automatisch erkennen"));
+            Pick(L"Detect the language", L"Sprache automatisch erkennen", L"Rileva la lingua"));
         // One click for the app the user was just in.
         g_menuLastApp = OpenApps::LastApp();
         if (g_menuLastApp)
         {
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
             bool excluded = AppExclusions::IsExcluded(g_menuLastApp->exe);
-            std::wstring label = german
+            std::wstring label = TrayText::Italian()
+                ? (excluded ? L"Riattiva in " : L"Disattiva in ") + TrayText::AppName(*g_menuLastApp)
+                : german
                 ? L"In " + g_menuLastApp->displayName + (excluded ? L" wieder einschalten" : L" ausschalten")
                 : (excluded ? L"Turn on again in " : L"Turn off in ") + g_menuLastApp->displayName;
             AppendMenuW(menu, MF_STRING, kMenuIdLastApp, MenuText(label).c_str());
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, kMenuIdSettings, Pick(L"Settings...", L"Einstellungen..."));
-        AppendMenuW(menu, MF_STRING, kMenuIdGuide, Pick(L"Quick guide", L"Kurzanleitung"));
+        AppendMenuW(menu, MF_STRING, kMenuIdSettings, Pick(L"Settings...", L"Einstellungen...", L"Impostazioni\u2026"));
+        AppendMenuW(menu, MF_STRING, kMenuIdGuide, Pick(L"Quick guide", L"Kurzanleitung", L"Guida rapida"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, VersionText().c_str());
-        AppendMenuW(menu, MF_STRING, kMenuIdExit, Pick(L"Exit", L"Beenden"));
+        AppendMenuW(menu, MF_STRING, kMenuIdExit, Pick(L"Exit", L"Beenden", L"Esci da OpenCorrect"));
         SetMenuDefaultItem(menu, kMenuIdSettings, FALSE);
 
         // SetForegroundWindow + the follow-up WM_NULL post is a documented
@@ -680,15 +681,15 @@ namespace
             // visual feedback of its own.
             if (wParam == kHotkeyIdToggleEnabled)
             {
-                g_osd.Show(ToggleEnabled() ? Pick(L"Autocorrect on", L"Autokorrektur an")
-                                           : Pick(L"Autocorrect off", L"Autokorrektur aus"));
+                g_osd.Show(ToggleEnabled() ? Pick(L"Autocorrect on", L"Autokorrektur an", L"Correzione attivata")
+                                           : Pick(L"Autocorrect off", L"Autokorrektur aus", L"Correzione disattivata"));
             }
             else if (wParam == kHotkeyIdSwitchLanguage)
             {
                 LanguageState::Language next = TrayLanguages::Next(LanguageState::Read());
                 std::wstring text = LanguageName(SetLanguage(next));
                 if (!LanguageState::IsEnabledSetting())
-                    text += Pick(L" (autocorrect is off)", L" (Autokorrektur ist aus)");
+                    text += Pick(L" (autocorrect is off)", L" (Autokorrektur ist aus)", L" (correzione disattivata)");
                 g_osd.Show(text);
             }
             SettingsWindow::Refresh();
@@ -805,7 +806,7 @@ static void ShowBlockedMessage()
         L"Another program is blocking the shared settings, so OpenCorrect can't start. "
         L"Sign out of Windows and in again (or restart the PC), then start it again.",
         L"Ein anderes Programm blockiert die gemeinsamen Einstellungen. Melde dich bei Windows ab und wieder an "
-        L"(oder starte den PC neu) und starte OpenCorrect dann noch einmal."),
+        L"(oder starte den PC neu) und starte OpenCorrect dann noch einmal.", L"Un altro programma blocca le impostazioni condivise. Esci dall\u2019account Windows e accedi di nuovo, oppure riavvia il PC. Quindi riapri OpenCorrect."),
         Product::kDisplayName, MB_ICONWARNING);
 }
 
@@ -996,8 +997,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int)
     g_notifyIconData.uID = kIconId;
     g_notifyIconData.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     g_notifyIconData.uCallbackMessage = kTrayCallbackMessage;
-    // The icon is drawn, not loaded (resource 101 is only the .exe's own
-    // icon) - see tray_icon.h.
+    // GDI+ is used by the on-screen feedback and settings previews.
     Gdiplus::GdiplusStartupInput gdiplusInput;
     ULONG_PTR gdiplusToken = 0;
     Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusInput, nullptr);

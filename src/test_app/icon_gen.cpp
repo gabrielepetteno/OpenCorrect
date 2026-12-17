@@ -1,9 +1,8 @@
-// Writes the tray app's .exe icon (resources/icons/PredictiveInput.ico)
-// from the same drawing code the tray uses at runtime
-// (src/tray/tray_icon.cpp), plus a magnified preview sheet for checking
-// the pixels. Rerun only when the design changes:
-//   icon_gen.exe resources\icons\PredictiveInput.ico preview.png
-#include "../tray/tray_icon.h"
+// Package the OpenCorrect PNG as multi-resolution Windows icon resources.
+// icon_gen.exe <logo.png> <active.ico> <paused.ico> <preview.png>
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
 
 #include <cstdio>
 #include <fstream>
@@ -65,18 +64,37 @@ namespace
 
     // An .ico with one PNG-compressed image per size (supported since
     // Windows Vista, at every size).
-    bool WriteIco(const wchar_t *path, const CLSID &png)
+    bool WriteIco(const wchar_t *path, const CLSID &png, Bitmap &logo, bool enabled)
     {
-        const int sizes[] = { 16, 20, 24, 32, 40, 48, 64, 256 };
+        const int sizes[] = { 16, 20, 24, 28, 32, 40, 48, 64, 96, 128, 256 };
         const size_t count = sizeof(sizes) / sizeof(sizes[0]);
         std::vector<std::vector<BYTE>> images;
+        // The supplied square artwork has transparent padding. Fit its
+        // visible mark inside the Windows icon grid, including the check tip.
+        if (logo.GetWidth() != 2048 || logo.GetHeight() != 2048) return false;
+        ColorMatrix muted = {{
+            {0.21f, 0.21f, 0.21f, 0, 0},
+            {0.72f, 0.72f, 0.72f, 0, 0},
+            {0.07f, 0.07f, 0.07f, 0, 0},
+            {0, 0, 0, 0.82f, 0},
+            {0.06f, 0.06f, 0.06f, 0, 1}
+        }};
+        ImageAttributes attrs;
+        if (!enabled) attrs.SetColorMatrix(&muted);
         for (int size : sizes)
         {
-            Bitmap *bitmap = TrayIcon::Render(size, TrayIcon::Style::Tile, true);
-            images.push_back(ToPng(*bitmap, png));
-            delete bitmap;
+            Bitmap bitmap(size, size, PixelFormat32bppARGB);
+            {
+                Graphics g(&bitmap);
+                g.Clear(Color(0, 0, 0, 0));
+                g.SetPixelOffsetMode(PixelOffsetModeHalf);
+                g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+                if (g.DrawImage(&logo, Rect(0, 0, size, size), 210, 178, 1696, 1696, UnitPixel, &attrs) != Ok)
+                    return false;
+            }
+            images.push_back(ToPng(bitmap, png));
+            if (images.back().empty()) return false;
         }
-
         std::vector<BYTE> out;
         Put16(out, 0);
         Put16(out, 1); // icon
@@ -102,103 +120,54 @@ namespace
         return file.good();
     }
 
-    // Every style, on and off, at the tray sizes, magnified 8x with hard
-    // pixel edges - plus the real sizes at the end of each row.
-    bool WritePreview(const wchar_t *path, const CLSID &png)
+    // Load the written frames through Windows, as Explorer and the tray do.
+    bool WritePreview(const wchar_t *path, const CLSID &png, const wchar_t *active, const wchar_t *paused)
     {
-        const int sizes[] = { 16, 20, 24, 32 };
-        const int zoom = 8, margin = 16;
-        struct Row { TrayIcon::Style style; bool enabled; Color background; };
-        const Row rows[] = {
-            { TrayIcon::Style::DarkTaskbar, true, Color(255, 31, 31, 31) },
-            { TrayIcon::Style::DarkTaskbar, false, Color(255, 31, 31, 31) },
-            { TrayIcon::Style::LightTaskbar, true, Color(255, 238, 238, 238) },
-            { TrayIcon::Style::LightTaskbar, false, Color(255, 238, 238, 238) },
-            { TrayIcon::Style::Tile, true, Color(255, 200, 200, 200) },
-        };
-        int width = margin;
-        for (int size : sizes)
-            width += size * zoom + margin;
-        width += 120;
-        const int rowHeight = 32 * zoom + margin;
-        const int height = margin + rowHeight * static_cast<int>(sizeof(rows) / sizeof(rows[0]));
-
-        Bitmap sheet(width, height, PixelFormat32bppARGB);
+        Bitmap sheet(520, 200, PixelFormat32bppRGB);
         Graphics g(&sheet);
-        g.Clear(Color(255, 128, 128, 128));
-        g.SetInterpolationMode(InterpolationModeNearestNeighbor);
-        g.SetPixelOffsetMode(PixelOffsetModeHalf);
-
-        int y = margin;
-        for (const Row &row : rows)
+        HDC dc = g.GetHDC();
+        for (int row = 0; row < 2; ++row)
         {
-            SolidBrush background(row.background);
-            g.FillRectangle(&background, 0, y - margin / 2, width, rowHeight);
-            int x = margin;
-            for (int size : sizes)
+            RECT band{0, row*100, 520, row*100+100};
+            auto background = CreateSolidBrush(row ? RGB(244,244,244) : RGB(32,32,32));
+            FillRect(dc, &band, background);
+            DeleteObject(background);
+            int x = 14;
+            for (auto file : {active, paused})
             {
-                Bitmap *icon = TrayIcon::Render(size, row.style, row.enabled);
-                g.DrawImage(icon, Rect(x, y, size * zoom, size * zoom), 0, 0, size, size, UnitPixel);
-                delete icon;
-                x += size * zoom + margin;
+                for (int size : {16,20,24,32,48,64})
+                {
+                    auto icon = static_cast<HICON>(LoadImageW(nullptr, file, IMAGE_ICON, size, size, LR_LOADFROMFILE));
+                    if (!icon) { g.ReleaseHDC(dc); return false; }
+                    DrawIconEx(dc, x, row*100 + (100-size)/2, icon, size, size, 0, nullptr, DI_NORMAL);
+                    DestroyIcon(icon);
+                    x += size + 8;
+                }
             }
-            for (int size : sizes)
-            {
-                Bitmap *icon = TrayIcon::Render(size, row.style, row.enabled);
-                g.DrawImage(icon, Rect(x, y, size, size), 0, 0, size, size, UnitPixel);
-                delete icon;
-                x += size + 4;
-            }
-            y += rowHeight;
         }
-
-        // The tray's real path: TrayIcon::Create's HICON drawn by GDI, on
-        // the dark taskbar color - catches a lost alpha channel (a black
-        // or white box) that the rows above can't show.
-        {
-            HDC hdc = g.GetHDC();
-            HBRUSH dark = CreateSolidBrush(RGB(31, 31, 31));
-            RECT strip{ width - 116, margin, width - 4, margin + 40 };
-            FillRect(hdc, &strip, dark);
-            DeleteObject(dark);
-            int x = width - 112;
-            for (int size : sizes)
-            {
-                HICON icon = TrayIcon::Create(size, TrayIcon::Style::DarkTaskbar, true);
-                DrawIconEx(hdc, x, margin + 4, icon, size, size, 0, nullptr, DI_NORMAL);
-                DestroyIcon(icon);
-                x += size + 2;
-            }
-            g.ReleaseHDC(hdc);
-        }
+        g.ReleaseHDC(dc);
         return sheet.Save(path, &png, nullptr) == Ok;
     }
 }
 
 int wmain(int argc, wchar_t **argv)
 {
-    if (argc != 3)
+    if (argc != 5)
     {
-        wprintf(L"usage: icon_gen.exe <output.ico> <preview.png>\n");
+        wprintf(L"usage: icon_gen.exe <logo.png> <active.ico> <paused.ico> <preview.png>\n");
         return 2;
     }
-
     GdiplusStartupInput input;
     ULONG_PTR token = 0;
-    GdiplusStartup(&token, &input, nullptr);
-
+    if (GdiplusStartup(&token, &input, nullptr) != Ok) return 1;
     CLSID png{};
-    int result = 1;
-    if (PngEncoder(&png) && WriteIco(argv[1], png) && WritePreview(argv[2], png))
+    bool ok = false;
     {
-        wprintf(L"wrote %s and %s\n", argv[1], argv[2]);
-        result = 0;
+        Bitmap logo(argv[1]);
+        ok = logo.GetLastStatus() == Ok && PngEncoder(&png) && WriteIco(argv[2], png, logo, true) &&
+            WriteIco(argv[3], png, logo, false) && WritePreview(argv[4], png, argv[2], argv[3]);
     }
-    else
-    {
-        wprintf(L"failed\n");
-    }
-
     GdiplusShutdown(token);
-    return result;
+    wprintf(ok ? L"Packaged and loaded both icon variants\n" : L"Icon conversion failed\n");
+    return ok ? 0 : 1;
 }

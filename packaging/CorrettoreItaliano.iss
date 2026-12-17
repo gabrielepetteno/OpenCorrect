@@ -7,9 +7,9 @@
 [Setup]
 AppId={{F26B229F-268D-4D13-8F6B-113BB912852D}
 AppName=OpenCorrect (sperimentale)
-AppVersion=2.0.0-preview.2
-VersionInfoVersion=2.0.0.2
-VersionInfoProductVersion=2.0.0.2
+AppVersion=2.0.0-preview.3
+VersionInfoVersion=2.0.0.3
+VersionInfoProductVersion=2.0.0.3
 AppPublisher=OpenCorrect
 DefaultDirName={autopf}\CorrettoreItaliano
 UsePreviousAppDir=no
@@ -20,7 +20,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist
-OutputBaseFilename=OpenCorrect-2.0.0-preview.2-Windows-x64-Setup
+OutputBaseFilename=OpenCorrect-2.0.0-preview.3-Windows-x64-Setup
 UninstallDisplayName=OpenCorrect (sperimentale)
 WizardStyle=modern
 Compression=lzma2

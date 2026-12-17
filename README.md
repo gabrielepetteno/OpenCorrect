@@ -2,18 +2,18 @@
 
 **Offline Italian autocorrect, word completion and next-word prediction for Windows and macOS.** Free and open source.
 
-[Leggi in italiano](README.it.md) · [Installation](docs/INSTALL.md) · [Release notes](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
+[Leggi in italiano](README.it.md) · [Installation](docs/INSTALL.md) · [Release notes](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Report a typing issue](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
 Type `voglio anch` and press **Space** when **anche** is highlighted. Type `Buona ` and choose **giornata**, **serata** or **fortuna**. The engine runs on your device without an account, API key or cloud model.
 
-## Download 2.0 Preview 2
+## Download 2.0 Preview 3
 
 | Platform | Download | Before installing |
 | --- | --- | --- |
-| Windows 10 or 11 x64 | [Windows installer (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe) | Unsigned. Requires administrator approval and a clean install. [Windows steps](docs/INSTALL.md#windows) |
-| macOS 27 on Apple silicon | [Mac input source (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
+| Windows 10 or 11 x64 | [Windows installer (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Unsigned. Requires administrator approval and a clean install. [Windows steps](docs/INSTALL.md#windows) |
+| macOS 27 on Apple silicon | [Mac input source (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
 
-[SHA256SUMS.txt](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification) · [Previous Windows preview](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview)
+[SHA256SUMS.txt](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
 
 Both packages are experimental. The Mac build has been tested on macOS 27.0.1. Interactive use on 27.3 still needs verification. Support varies by editor.
 
@@ -42,13 +42,18 @@ The shared engine uses a 120,000-entry Italian frequency list, additional word f
 | Settings | Tray icon → General | Input menu → Impostazioni OpenCorrect… |
 | Appearance | Themes, highlight, text size and opacity | Native AppKit panel and system appearance |
 | Languages | Italian plus inherited English, German and Spanish support | Italian |
+| [Accept with Tab](docs/INSTALL.md#accept-with-tab-on-windows) | Optional for completions and next words | Unavailable |
 | Activation | Optional start at sign-in | Switch to OpenCorrect from the input menu |
 
 **Personal memory** is optional and initially off. After two immediate Esc reversals of the same replacement it stays click-only. Two repeated choices can promote an existing suggestion. After three uses of a punctuation mark following a known word, the bar may offer the mark on the right. Choosing it is optional. Preferences are stored on each device separately. [Storage, reset and privacy](SECURITY.md#personal-memory).
 
+**Windows learning.** Enable the optional **Learn words and sequences** switch. In Italian, a frequent continuation can enter the bar even if the base model never proposed it. The last two words and recent use influence suggestions. Windows encrypts the additional local profile. [Setup and example](docs/INSTALL.md#memory).
+
+**Windows interface.** The notification area, settings and feedback support Italian independently of writing languages. The tricolor icon turns gray when paused. [Tray guide](docs/INSTALL.md#windows-interface).
+
 ## Try the preview
 
-For the packaged app, follow the [installation and troubleshooting guide](docs/INSTALL.md). To build from source, clone the release with `git clone --branch v2.0.0-preview.2 https://github.com/gabrielepetteno/OpenCorrect.git` and open the OpenCorrect directory.
+For the packaged app, follow the [installation and troubleshooting guide](docs/INSTALL.md). To build from source, clone the release with `git clone --branch v2.0.0-preview.3 https://github.com/gabrielepetteno/OpenCorrect.git` and open the OpenCorrect directory.
 
 **Windows** requires PowerShell 7, Visual Studio with Desktop development with C++, CMake and Ninja. The isolated WPF editor also needs the .NET 10 SDK.
 

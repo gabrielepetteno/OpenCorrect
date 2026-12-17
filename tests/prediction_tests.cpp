@@ -11,6 +11,7 @@
 // Exit code: the number of failures, 0 if everything passed.
 #include "../src/common/highlight_colors.h"
 #include "../src/common/typing_memory.h"
+#include "../src/common/personal_language.h"
 #include "../src/prediction/casing.h"
 #include "../src/prediction/language_detector.h"
 #include "../src/prediction/suggestion_engine.h"
@@ -22,6 +23,7 @@
 #include "../src/common/background_writer.h"
 #include "../src/tip/brake.h"
 #include "../src/tray/installer_file.h"
+#include "../src/tray/tray_languages.h"
 #include "../src/common/process_security.h"
 #include "../src/common/logging.h"
 #include "../src/common/shortcuts.h"
@@ -1276,6 +1278,31 @@ static void TestDamagedWordCounts()
 static void TestShortcuts()
 {
     using namespace Shortcuts;
+    using Lang = LanguageState::Language;
+    if (TrayText::Italian())
+    {
+        AppExclusions::App console{L"conhost.exe", L"Console windows (cmd, PowerShell)"};
+        Check(L"translate the generic console name only for display",
+            TrayText::AppName(console).starts_with(L"Finestre della console") &&
+            console.displayName.starts_with(L"Console windows"));
+    }
+    Check(L"Italian tray language names", std::wstring_view(TrayLanguages::Name(Lang::Italian, LANG_ITALIAN)) == L"Italiano" &&
+        std::wstring_view(TrayLanguages::Name(Lang::German, LANG_ITALIAN)) == L"Tedesco" &&
+        std::wstring_view(TrayLanguages::Name(Lang::English, LANG_ITALIAN)) == L"Inglese" &&
+        std::wstring_view(TrayLanguages::Name(Lang::Spanish, LANG_ITALIAN)) == L"Spagnolo");
+    Check(L"tray keeps existing translations", std::wstring_view(TrayLanguages::Name(Lang::Italian, LANG_GERMAN)) == L"Italienisch" &&
+        std::wstring_view(TrayLanguages::Name(Lang::Italian, LANG_ENGLISH)) == L"Italian");
+    const std::vector<std::wstring> next{L"giornata", L"serata", L"fortuna"};
+    Check(L"Tab accepts a central completion", TabChoice(true,true,0,L"anch",L"anche",{}) == L"anche");
+    Check(L"Tab accepts the first ranked next word", TabChoice(true,true,0,L"",L"",next) == L"giornata");
+    Check(L"Tab needs a usable central word", TabChoice(true,true,0,L"ciao",L"ciao",{}).empty() &&
+        TabChoice(true,true,0,L"ciao",L"",next).empty() && TabChoice(true,true,0,L"",L"",{}).empty());
+    Check(L"Tab respects opt out and hidden or dismissed bars",
+        TabChoice(false,true,0,L"",L"",next).empty() && TabChoice(true,false,0,L"anch",L"anche",{}).empty());
+    Check(L"modified Tab stays with host", TabChoice(true,true,MOD_SHIFT,L"",L"",next).empty() &&
+        TabChoice(true,true,MOD_CONTROL,L"anch",L"anche",{}).empty() &&
+        TabChoice(true,true,MOD_ALT,L"",L"",next).empty() && TabChoice(true,true,MOD_WIN,L"",L"",next).empty());
+    Check(L"Tab skips empty next middle", TabChoice(true,true,0,L"",L"",{L"",L"other",L""}).empty());
     Key ctrlTap{ VK_CONTROL, 0 };
     Key shiftTap{ VK_SHIFT, 0 };
     Key ctrlShiftQ{ 'Q', MOD_CONTROL | MOD_SHIFT };
@@ -1294,6 +1321,9 @@ static void TestShortcuts()
     Check(L"shortcuts: taps are Ctrl or Shift alone", ctrlTap.IsTap() && shiftTap.IsTap() && !ctrlShiftQ.IsTap() &&
         !Key{ VK_MENU, 0 }.IsTap());
 
+    Check(L"shortcuts: Italian names", Name(ctrlShiftQ, false, true) == L"Ctrl+Maiusc+Q" &&
+        Name(Key{ VK_RETURN, 0 }, false, true) == L"Invio" &&
+        Name(Key{ VK_DELETE, MOD_CONTROL }, false, true) == L"Ctrl+Canc");
     Check(L"shortcuts: German names", Name(ctrlShiftQ, true) == L"Strg+Umschalt+Q" && Name(ctrlTap, true) == L"Strg" &&
         Name(Key{ VK_ESCAPE, 0 }, true) == L"Esc" && Name(ctrlAltK, true) == L"Strg+Alt+K");
     Check(L"shortcuts: English names", Name(ctrlShiftQ, false) == L"Ctrl+Shift+Q" && Name(f8, false) == L"F8" &&
@@ -1828,6 +1858,134 @@ int wmain(int argc, wchar_t **argv)
             for (uint64_t i=1; i<=400; ++i) personal.Add(i << 4);
             Check(L"preference table bounded", personal.Count(16) == 0 && personal.Count(400 << 4) == 1);
             Check(L"private test registry, reopen, disable and reset", TestStorage());
+        }
+        {
+            using namespace Personal;
+            Model personalModel;
+            Stream stream;
+            auto next = [&](std::wstring_view before, unsigned day = 100) {
+                auto list = italian.NextItalian(before);
+                personalModel.Rank(italian, before, list, day);
+                return list;
+            };
+            auto word = [&](std::wstring_view text) {
+                auto visible = text.substr(0, text.size()-1);
+                auto token = visible.substr(visible.find_last_of(L' ')+1);
+                stream.Boundary(static_cast<unsigned>(token.size()), text.back());
+                stream.Finish(italian, text, token);
+                personalModel.Add(stream.Confirm(), 100);
+            };
+            auto phrase = [&] { stream = {}; word(L"Buona "); word(L"Buona riunione "); };
+            phrase(); phrase();
+            Check(L"two uses leave greeting untouched", next(L"Buona ").front()==L"giornata");
+            phrase();
+            auto personal = next(L"buona ");
+            Check(L"manual continuation outside default three", personal.size()==3 &&
+                personal[0]==L"riunione" && personal[1]==L"giornata");
+            Check(L"no personal continuation inside email", next(L"nome@buona ").empty());
+            Check(L"old frequencies decay", next(L"Buona ", 190).front()==L"giornata");
+            Suggestions partial;
+            partial.word=L"riun"; partial.right=L"altro";
+            personalModel.Complete(italian, L"una riun", partial, 100);
+            Check(L"typed vocabulary promotes completion", partial.middle==L"riunione" && partial.middleIsActive);
+            Suggestions valid;
+            valid.word=L"ri";
+            personalModel.Complete(italian, L"ri",valid,100);
+            Check(L"short prefixes stay unchanged", !valid.middleIsActive);
+            for (int i=0; i<5; ++i) phrase();
+            for (int i=0; i<3; ++i) {
+                stream = {}; word(L"Una "); word(L"Una buona "); word(L"Una buona idea ");
+            }
+            Check(L"two-word evidence beats generic preference", next(L"una buona ")[0]==L"idea");
+            Check(L"context does not leak", next(L"Buona ")[0]==L"riunione");
+            Model isolated;
+            for (int i=0; i<4; ++i) {
+                stream = {};
+                stream.Boundary(3,L' '); stream.Finish(italian,L"riunione ",L"riunione");
+                isolated.Add(stream.Confirm(),100);
+                stream.Boundary(8,L' '); stream.Finish(italian,L"user@riunione ",L"riunione");
+                isolated.Add(stream.Confirm(),100);
+                stream.Finish(italian,L"riunione ",L"riunione");
+                isolated.Add(stream.Confirm(),100);
+                stream.Boundary(8,L' '); stream.Finish(italian,L"riunione ",L"riunione");
+                stream = {}; // immediate Backspace, focus loss or paste
+                isolated.Add(stream.Confirm(),100);
+            }
+            Check(L"no partial, pasted, structured or unconfirmed samples", isolated.Size()==0);
+            auto actual = italian.Suggest(L"una riun", false, true);
+            personalModel.Complete(italian, L"una riun", actual, 100);
+            Check(L"personal completion uses real Italian engine", actual.middleIsActive && actual.middle == L"riunione");
+            Suggestions cap;
+            cap.word=L"riun"; cap.middle=L"Riunioni"; cap.middleIsActive=cap.middleOnlyAddsLetters=true;
+            personalModel.Complete(italian,L"riun",cap,100);
+            Check(L"personal completion keeps sentence capitalization", cap.middle==L"Riunione");
+            Suggestions protectedWord;
+            protectedWord.word=L"riun"; protectedWord.middle=L"riunioni"; protectedWord.why=L"other language";
+            personalModel.Complete(italian,L"riun",protectedWord,100);
+            Check(L"protected foreign spelling stays passive", !protectedWord.middleIsActive);
+            Suggestions correction;
+            correction.word=L"riun"; correction.middle=L"rione"; correction.middleIsActive=true;
+            personalModel.Complete(italian,L"riun",correction,100);
+            Check(L"personal completion respects correction",correction.middle==L"rione");
+            stream = {};
+            stream.Boundary(8,L' '); stream.Finish(italian,L"Buona riunione ",L"riunione");
+            auto fresh = stream.Confirm();
+            Check(L"new focus cannot learn a pair from existing text",fresh.fingerprint && !fresh.previous && !fresh.pair);
+            Check(L"single confirmation",!stream.Confirm().fingerprint);
+            stream.Boundary(5,L'.');
+            stream.Finish(italian,L"buona.",L"buona");
+            Check(L"skip dotted address when a letter follows immediately",!stream.Confirm(true).fingerprint);
+            stream.RejectWord();
+            stream.Boundary(5,L' ');
+            stream.Finish(italian,L"buona ",L"buona");
+            Check(L"packet input is ineligible even with matching length",!stream.Confirm().fingerprint);
+            stream.Boundary(5,L' ');
+            stream.Finish(italian,L"buona ",L"buona");
+            Check(L"new manual word after a packet",stream.Confirm(true).fingerprint!=0);
+            for (int i=0; i<3; ++i) {
+                stream = {}; word(L"Buona "); word(L"Buona idea ");
+            }
+            auto many = next(L"una buona ");
+            Check(L"duplicates do not hide another continuation",many[0]==L"idea" && many[1]==L"riunione" && many[2]==L"giornata");
+            std::vector<std::wstring> emptyBase;
+            personalModel.Rank(italian,L"una ",emptyBase,100);
+            Check(L"a new continuation works without a base list",emptyBase.size()==3 && emptyBase[0]==L"buona" &&
+                  emptyBase[1].empty() && emptyBase[2].empty());
+            TypingMemory::Profile rejected;
+            auto undo=TypingMemory::Key(TypingMemory::Kind::Undo,L"riun",L"riunione");
+            rejected.Add(undo); rejected.Add(undo);
+            rejected.Protect(partial);
+            Check(L"Esc still vetoes personal completion",!partial.middleIsActive);
+            // Fill with real dictionary IDs, including candidates that have enough
+            // observations to qualify. Measure the incremental work, excluding TSF.
+            const auto &personalDictionary = italian.GetPredictor().GetDictionary();
+            for (uint32_t i=0; i<1800 && i<personalDictionary.WordCount(); ++i)
+            {
+                auto token = personalDictionary.WordAt(i);
+                auto text = std::wstring(token)+L" ";
+                stream = {};
+                stream.Boundary(static_cast<unsigned>(token.size()), L' ');
+                stream.Finish(italian,text,token);
+                auto sample=stream.Confirm();
+                for(int n=0;n<3;++n) personalModel.Add(sample,100);
+            }
+            Check(L"personal model evicts at capacity",personalModel.Size()==Model::Capacity && personalModel.Valid());
+            std::vector<double> timings;
+            for (int i=0; i<3000; ++i)
+            {
+                Suggestions prefix;
+                prefix.word=L"riun";
+                std::vector<std::wstring> choices;
+                auto start=std::chrono::steady_clock::now();
+                personalModel.Complete(italian,L"una riun",prefix,100);
+                personalModel.Rank(italian,L"buona ",choices,100);
+                timings.push_back(std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count());
+            }
+            std::sort(timings.begin(),timings.end());
+            wprintf(L"personal: %zu records, %zu bytes, completion + ranking p50=%.2f us p95=%.2f us p99=%.2f us\n",
+                personalModel.Size(),sizeof(Model),timings[1500],timings[2850],timings[2970]);
+            Check(L"bounded private model", sizeof(Model) <= 64 * 1024);
+            Check(L"encrypted model lifecycle on volatile registry key", TypingMemory::TestPersonalStorage(italian));
         }
         auto next = italian.NextItalian(L"Ti auguro una buona ");
         Check(L"next Italian after space", next.size() == 3 && next.front() == L"giornata");

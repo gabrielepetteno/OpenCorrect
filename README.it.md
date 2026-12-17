@@ -2,18 +2,18 @@
 
 **Correttore italiano gratuito e open source per Windows e macOS.** Corregge gli errori, completa le parole e suggerisce come continuare la frase. Funziona offline.
 
-[English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
+[English](README.md) · [Installazione](docs/INSTALL.it.md) · [Note di rilascio](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Segnala un problema](https://github.com/gabrielepetteno/OpenCorrect/issues/new)
 
 Scrivi `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Dopo `Buona ` puoi scegliere **giornata**, **serata** o **fortuna**. Il motore lavora sul dispositivo senza account, chiavi API o servizi cloud.
 
-## Scarica OpenCorrect 2.0 Preview 2
+## Scarica OpenCorrect 2.0 Preview 3
 
 | Sistema | Download | Prima di installare |
 | --- | --- | --- |
-| Windows 10 o 11 x64 | [Installer per Windows (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore e una nuova installazione. [Guida Windows](docs/INSTALL.it.md#windows) |
-| macOS 27 con chip Apple | [Sorgente di input per Mac (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
+| Windows 10 o 11 x64 | [Installer per Windows (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore e una nuova installazione. [Guida Windows](docs/INSTALL.it.md#windows) |
+| macOS 27 con chip Apple | [Sorgente di input per Mac (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
 
-[SHA256SUMS.txt](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica) · [Prima anteprima Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview)
+[SHA256SUMS.txt](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
 
 Entrambi i pacchetti sono sperimentali. I test su Mac sono stati eseguiti con macOS 27.0.1. La prova interattiva su macOS 27.3 resta da fare. La compatibilità varia da un editor all’altro.
 
@@ -42,6 +42,7 @@ Il motore condiviso usa un elenco di 120.000 voci italiane, un dizionario di for
 | Impostazioni | Icona di OpenCorrect → Generale | Menu di input → Impostazioni OpenCorrect… |
 | Aspetto | Temi, evidenziazione, dimensione del testo e opacità | Barra nativa AppKit con aspetto di sistema |
 | Lingue | Italiano, inglese, tedesco e spagnolo | Italiano |
+| [Accetta con Tab](docs/INSTALL.it.md#accetta-con-tab-su-windows) | Facoltativo per completamenti e parole successive | Non disponibile |
 | Attivazione | Avvio automatico facoltativo all’accesso | Selezione dal menu di input |
 
 ## Memoria personale
@@ -54,9 +55,13 @@ Il motore condiviso usa un elenco di 120.000 voci italiane, un dizionario di for
 
 Fino a 256 preferenze restano sul singolo dispositivo come identificativi e contatori. Gli identificativi non sono cifrati. La memoria non archivia le frasi e non si sincronizza tra Windows e Mac. [Come disattivarla o azzerarla](docs/INSTALL.it.md#memoria).
 
+**Apprendimento su Windows.** Con **Impara parole e sequenze** puoi far comparire nella barra una parola che digiti spesso anche quando manca tra le tre proposte iniziali. Contano le ultime due parole e le abitudini recenti. Il profilo aggiuntivo è facoltativo, locale e cifrato da Windows. [Attivazione e prova](docs/INSTALL.it.md#memoria).
+
+**Interfaccia italiana per Windows.** Il menu accanto all’orologio, gli avvisi e le impostazioni seguono la lingua di Windows. La spunta tricolore diventa grigia quando la correzione è disattivata. [Guida al menu](docs/INSTALL.it.md#interfaccia-italiana-su-windows).
+
 ## Compilazione e progetto
 
-Per compilare i sorgenti della release esegui `git clone --branch v2.0.0-preview.2 https://github.com/gabrielepetteno/OpenCorrect.git` e apri la cartella OpenCorrect. Su Windows segui [i passaggi per l’editor di prova](README.md#try-the-preview). Su Mac esegui `bash macos/build.sh` con Xcode 27 e gli strumenti da riga di comando. [Guida tecnica Mac](macos/README.md).
+Per compilare i sorgenti della release esegui `git clone --branch v2.0.0-preview.3 https://github.com/gabrielepetteno/OpenCorrect.git` e apri la cartella OpenCorrect. Su Windows segui [i passaggi per l’editor di prova](README.md#try-the-preview). Su Mac esegui `bash macos/build.sh` con Xcode 27 e gli strumenti da riga di comando. [Guida tecnica Mac](macos/README.md).
 
 [Gabriele Pettenò](https://github.com/gabrielepetteno) cura OpenCorrect, fork indipendente di [TapCorrect](https://github.com/tapcorrect/TapCorrect) di Arthur Engelmann. Il progetto originale fornisce il motore, il servizio Windows, la barra e il supporto a inglese, tedesco e spagnolo. OpenCorrect aggiunge la scrittura predittiva italiana, le preferenze personali e la sorgente di input per Mac.
 

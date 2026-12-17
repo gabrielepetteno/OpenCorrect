@@ -162,6 +162,11 @@ void CandidateWindow::Layout(UINT dpi)
     int maxHeight = 0;
     for (int i = 0; i < 3; ++i)
     {
+        if (_candidates[i].empty())
+        {
+            _segmentRects[i] = RECT{ x, 0, x, 0 };
+            continue;
+        }
         SelectObject(dc, i == 1 && _bold ? _bold : _font);
         SIZE textSize{};
         GetTextExtentPoint32W(dc, _candidates[i].c_str(),
@@ -271,6 +276,7 @@ void CandidateWindow::Paint(HDC hdc)
 
     for (int i = 0; i < 3; ++i)
     {
+        if (_candidates[i].empty()) continue;
         const RECT &seg = _segmentRects[i];
         if (i == 1 && _middleActive)
         {

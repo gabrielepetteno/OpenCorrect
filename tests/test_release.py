@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "2.0.0"
-BUILD = 2
+BUILD = 3
 PREVIEW = f"{VERSION}-preview.{BUILD}"
 WINDOWS = f"OpenCorrect-{PREVIEW}-Windows-x64-Setup.exe"
 MAC = f"OpenCorrect-{PREVIEW}-macOS-arm64.zip"

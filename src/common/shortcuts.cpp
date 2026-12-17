@@ -120,7 +120,7 @@ namespace
         return Shortcuts::Problem::None;
     }
 
-    std::wstring KeyName(UINT vk, bool german)
+    std::wstring KeyName(UINT vk, bool german, bool italian)
     {
         if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
             return std::wstring(1, static_cast<wchar_t>(vk));
@@ -129,25 +129,25 @@ namespace
         switch (vk)
         {
         case VK_CONTROL: return german ? L"Strg" : L"Ctrl";
-        case VK_SHIFT: return german ? L"Umschalt" : L"Shift";
+        case VK_SHIFT: return italian ? L"Maiusc" : german ? L"Umschalt" : L"Shift";
         case VK_MENU: return L"Alt";
         case VK_ESCAPE: return L"Esc";
         case VK_TAB: return L"Tab";
-        case VK_RETURN: return german ? L"Eingabe" : L"Enter";
-        case VK_SPACE: return german ? L"Leertaste" : L"Space";
-        case VK_BACK: return german ? L"R\x00FC" L"cktaste" : L"Backspace";
-        case VK_INSERT: return german ? L"Einfg" : L"Insert";
-        case VK_DELETE: return german ? L"Entf" : L"Delete";
-        case VK_HOME: return german ? L"Pos1" : L"Home";
-        case VK_END: return german ? L"Ende" : L"End";
-        case VK_PRIOR: return german ? L"Bild auf" : L"Page Up";
-        case VK_NEXT: return german ? L"Bild ab" : L"Page Down";
+        case VK_RETURN: return italian ? L"Invio" : german ? L"Eingabe" : L"Enter";
+        case VK_SPACE: return italian ? L"Spazio" : german ? L"Leertaste" : L"Space";
+        case VK_BACK: return italian ? L"Indietro" : german ? L"R\x00FC" L"cktaste" : L"Backspace";
+        case VK_INSERT: return italian ? L"Ins" : german ? L"Einfg" : L"Insert";
+        case VK_DELETE: return italian ? L"Canc" : german ? L"Entf" : L"Delete";
+        case VK_HOME: return italian ? L"Inizio" : german ? L"Pos1" : L"Home";
+        case VK_END: return italian ? L"Fine" : german ? L"Ende" : L"End";
+        case VK_PRIOR: return italian ? L"Pag su" : german ? L"Bild auf" : L"Page Up";
+        case VK_NEXT: return italian ? L"Pag gi\u00f9" : german ? L"Bild ab" : L"Page Down";
         case VK_LEFT: return L"\x2190";
         case VK_UP: return L"\x2191";
         case VK_RIGHT: return L"\x2192";
         case VK_DOWN: return L"\x2193";
-        case VK_PAUSE: return L"Pause";
-        case VK_SNAPSHOT: return german ? L"Druck" : L"Print";
+        case VK_PAUSE: return italian ? L"Pausa" : L"Pause";
+        case VK_SNAPSHOT: return italian ? L"Stamp" : german ? L"Druck" : L"Print";
         default:
             break;
         }
@@ -167,12 +167,20 @@ namespace
             return name;
         wchar_t hex[16] = {};
         swprintf_s(hex, L"0x%02X", vk);
-        return std::wstring(german ? L"Taste " : L"Key ") + hex;
+        return std::wstring(italian ? L"Tasto " : german ? L"Taste " : L"Key ") + hex;
     }
 }
 
 namespace Shortcuts
 {
+    std::wstring_view TabChoice(bool enabled, bool visible, UINT modifiers, std::wstring_view word,
+                                std::wstring_view middle, const std::vector<std::wstring> &next)
+    {
+        if (!enabled || !visible || modifiers) return {};
+        if (word.empty()) return next.size() == 3 ? std::wstring_view(next.front()) : std::wstring_view{};
+        return middle != word ? middle : std::wstring_view{};
+    }
+
     Key Default(Action action)
     {
         switch (action)
@@ -229,16 +237,16 @@ namespace Shortcuts
         RegCloseKey(handle);
     }
 
-    std::wstring Name(Key key, bool german)
+    std::wstring Name(Key key, bool german, bool italian)
     {
         std::wstring name;
         if (key.modifiers & MOD_CONTROL)
             name += german ? L"Strg+" : L"Ctrl+";
         if (key.modifiers & MOD_SHIFT)
-            name += german ? L"Umschalt+" : L"Shift+";
+            name += italian ? L"Maiusc+" : german ? L"Umschalt+" : L"Shift+";
         if (key.modifiers & MOD_ALT)
             name += L"Alt+";
-        return name + KeyName(key.vk, german);
+        return name + KeyName(key.vk, german, italian);
     }
 
     Action Holder(Key key, Action except)

@@ -13,7 +13,6 @@ target_link_libraries(bar_shot PRIVATE gdiplus shcore)
 add_executable(predictor_bench predictor_bench.cpp)
 target_link_libraries(predictor_bench PRIVATE PredictiveInputPrediction)
 
-# Writes resources/icons/PredictiveInput.ico from the tray's own icon
-# drawing (src/tray/tray_icon.cpp) - rerun when the design changes.
-add_executable(icon_gen icon_gen.cpp ../tray/tray_icon.h ../tray/tray_icon.cpp)
+# Package the artwork only when it changes. The tray embeds the checked-in icons.
+add_executable(icon_gen icon_gen.cpp)
 target_link_libraries(icon_gen PRIVATE gdiplus ole32)

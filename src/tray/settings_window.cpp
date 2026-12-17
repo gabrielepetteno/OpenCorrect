@@ -1,6 +1,7 @@
 #include "settings_window.h"
 #include "open_apps.h"
 #include "tray_commands.h"
+#include "tray_icon.h"
 #include "tray_text.h"
 #include "updater.h"
 #include "../common/diagnostics.h"
@@ -75,7 +76,7 @@ namespace
         kIdShortcutAdd,
         kIdShortcutRemove,
         kIdShortcutRestore,
-        kIdAdaptive = 180, kIdResetMemory,
+        kIdAdaptive = 180, kIdResetMemory, kIdSequences, kIdTab,
         kIdSwatchBase = 200,
         kIdKeyFieldBase = 300,
         kIdWrittenBase = 400,
@@ -183,7 +184,7 @@ namespace
         HWND control;
     };
     HWND g_resetMemory = nullptr;
-    Row g_rowAdaptive, g_rowMobile, g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
+    Row g_rowTab, g_rowSequences, g_rowAdaptive, g_rowMobile, g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
         g_rowDiagnostics, g_rowShortcuts;
 
     // The Keys page: a field per key (KeyFieldProc), the first one Space's,
@@ -226,6 +227,10 @@ namespace
         static const wchar_t *const kGerman[] = { L"Wei\x00DF", L"Blau", L"Gr\x00FCn", L"Gelb", L"Orange", L"Lila",
             L"Windows-Akzentfarbe" };
         static_assert(sizeof(kGerman) / sizeof(kGerman[0]) == HighlightColors::kCount, "a name per color");
+        static constexpr const wchar_t *kItalian[] = {L"Automatico", L"Blu", L"Verde", L"Giallo",
+            L"Arancione", L"Viola", L"Colore principale di Windows"};
+        static_assert(std::size(kItalian) == HighlightColors::kCount);
+        if (TrayText::Italian()) return kItalian[index];
         return TrayText::German() ? kGerman[index] : HighlightColors::kPresets[index].name;
     }
 
@@ -233,15 +238,15 @@ namespace
     {
         switch (page)
         {
-        case kGeneral: return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN ? L"Generale" : Pick(L"General", L"Allgemein");
-        case kLanguage: return Pick(L"Language", L"Sprache");
+        case kGeneral: return Pick(L"General", L"Allgemein", L"Generale");
+        case kLanguage: return Pick(L"Language", L"Sprache", L"Lingua");
         case kAppearance: return L"Barra suggerimenti";
-        case kKeys: return Pick(L"Keys", L"Tasten");
-        case kShortcuts: return Pick(L"Shortcuts", L"K\x00FCrzel");
-        case kApps: return Pick(L"Excluded apps", L"Ausgeschlossene Apps");
-        case kWords: return Pick(L"Learned words", L"Gelernte W\x00F6rter");
-        case kUpdates: return L"Updates";
-        default: return Pick(L"Diagnostics", L"Diagnose");
+        case kKeys: return Pick(L"Keys", L"Tasten", L"Tasti");
+        case kShortcuts: return Pick(L"Shortcuts", L"K\x00FCrzel", L"Scorciatoie");
+        case kApps: return Pick(L"Excluded apps", L"Ausgeschlossene Apps", L"App escluse");
+        case kWords: return Pick(L"Learned words", L"Gelernte W\x00F6rter", L"Parole apprese");
+        case kUpdates: return Pick(L"Updates", L"Updates", L"Aggiornamenti");
+        default: return Pick(L"Diagnostics", L"Diagnose", L"Diagnostica");
         }
     }
 
@@ -315,7 +320,7 @@ namespace
     // "Sort:", right-aligned next to the drop-down.
     HWND SortLabel(int page)
     {
-        HWND hwnd = Add(page, L"STATIC", Pick(L"Sort:", L"Sortieren:"), SS_RIGHT | SS_NOPREFIX);
+        HWND hwnd = Add(page, L"STATIC", Pick(L"Sort:", L"Sortieren:", L"Ordina per"), SS_RIGHT | SS_NOPREFIX);
         g_secondary.push_back(hwnd);
         return hwnd;
     }
@@ -324,8 +329,8 @@ namespace
     HWND SortDropDown(int page, int id)
     {
         HWND box = Add(page, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, id);
-        SendMessageW(box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Pick(L"Newest first", L"Neueste zuerst")));
-        SendMessageW(box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Pick(L"A to Z", L"A bis Z")));
+        SendMessageW(box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Pick(L"Newest first", L"Neueste zuerst", L"Pi\u00f9 recenti")));
+        SendMessageW(box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Pick(L"A to Z", L"A bis Z", L"Dalla A alla Z")));
         return box;
     }
 
@@ -349,21 +354,21 @@ namespace
     // "Strg+Umschalt+Q", and a note if another app owns it.
     std::wstring ShortcutNote(Shortcuts::Action action)
     {
-        std::wstring shortcut = Shortcuts::Name(Shortcuts::Read(action), TrayText::German());
+        std::wstring shortcut = Shortcuts::Name(Shortcuts::Read(action), TrayText::German(), TrayText::Italian());
         if (ShortcutWorks(action))
             return shortcut;
-        return shortcut + Pick(L" (in use by another app)", L" (von einer anderen App belegt)");
+        return shortcut + Pick(L" (in use by another app)", L" (von einer anderen App belegt)", L" (in uso in un\u2019altra app)");
     }
 
     const wchar_t *ActionName(Shortcuts::Action action)
     {
         switch (action)
         {
-        case Shortcuts::Action::TakeRight: return Pick(L"Take the right word", L"Rechtes Wort nehmen");
-        case Shortcuts::Action::Keep: return Pick(L"Keep the word as typed", L"Getipptes Wort behalten");
-        case Shortcuts::Action::ToggleEnabled: return Pick(L"Autocorrect on/off", L"Autokorrektur ein/aus");
-        case Shortcuts::Action::SwitchLanguage: return Pick(L"Switch the language", L"Sprache wechseln");
-        default: return Pick(L"Take the word in the middle", L"Wort in der Mitte nehmen");
+        case Shortcuts::Action::TakeRight: return Pick(L"Take the right word", L"Rechtes Wort nehmen", L"Accetta la parola a destra");
+        case Shortcuts::Action::Keep: return Pick(L"Keep the word as typed", L"Getipptes Wort behalten", L"Mantieni la parola digitata");
+        case Shortcuts::Action::ToggleEnabled: return Pick(L"Autocorrect on/off", L"Autokorrektur ein/aus", L"Attiva o disattiva la correzione");
+        case Shortcuts::Action::SwitchLanguage: return Pick(L"Switch the language", L"Sprache wechseln", L"Cambia lingua");
+        default: return Pick(L"Take the word in the middle", L"Wort in der Mitte nehmen", L"Accetta la parola centrale");
         }
     }
 
@@ -371,14 +376,14 @@ namespace
     std::wstring FieldText(int index)
     {
         if (index == g_recording)
-            return Pick(L"Press a key\x2026", L"Taste dr\x00FC" L"cken\x2026");
+            return Pick(L"Press a key\x2026", L"Taste dr\x00FC" L"cken\x2026", L"Premi un tasto\u2026");
         Shortcuts::Action action = g_keyFields[index].action;
         if (action == Shortcuts::Action::Count)
-            return Pick(L"Space", L"Leertaste");
+            return Pick(L"Space", L"Leertaste", L"Spazio");
         Shortcuts::Key key = Shortcuts::Read(action);
-        std::wstring text = Shortcuts::Name(key, TrayText::German());
+        std::wstring text = Shortcuts::Name(key, TrayText::German(), TrayText::Italian());
         if (key.IsTap())
-            text += Pick(L" (tap)", L" (kurz tippen)");
+            text += Pick(L" (tap)", L" (kurz tippen)", L" (premi e rilascia)");
         return text;
     }
 
@@ -389,33 +394,36 @@ namespace
             WS_TABSTOP | WS_VISIBLE, kIdNav);
 
         // General (the shortcut in its subtitle: UpdateStates)
-        g_rowEnabled = MakeRow(kGeneral, kIdEnabled, Pick(L"Enabled", L"Aktiviert"), L"");
-        g_rowAutoStart = MakeRow(kGeneral, kIdAutoStart, Pick(L"Start with Windows", L"Mit Windows starten"),
-            Pick(L"Starts in the background when you sign in.", L"Startet nach der Anmeldung im Hintergrund."));
-        g_rowShowPopup = MakeRow(kGeneral, kIdShowPopup, Pick(L"Show the bar", L"Leiste anzeigen"),
+        g_rowEnabled = MakeRow(kGeneral, kIdEnabled, Pick(L"Enabled", L"Aktiviert", L"Correzione automatica"), L"");
+        g_rowAutoStart = MakeRow(kGeneral, kIdAutoStart, Pick(L"Start with Windows", L"Mit Windows starten", L"Avvia con Windows"),
+            Pick(L"Starts in the background when you sign in.", L"Startet nach der Anmeldung im Hintergrund.", L"OpenCorrect si avvia quando accedi a Windows."));
+        g_rowShowPopup = MakeRow(kGeneral, kIdShowPopup, Pick(L"Show the bar", L"Leiste anzeigen", L"Mostra la barra dei suggerimenti"),
             Pick(L"The three words above the cursor. Without it, Space still corrects.",
-                L"Die drei W\x00F6rter \x00FC" L"ber dem Cursor. Ohne Leiste korrigiert die Leertaste trotzdem."));
+                L"Die drei W\x00F6rter \x00FC" L"ber dem Cursor. Ohne Leiste korrigiert die Leertaste trotzdem.", L"Se nascondi la barra, Spazio continua a correggere le parole."));
         g_rowMobile = MakeRow(kGeneral, kIdMobile, L"Completa con Spazio",
-            L"Italiano: accetta il suggerimento centrale. Esc annulla.");
+            L"In italiano, Spazio accetta il suggerimento centrale. Esc annulla.");
         bool italianUi = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN;
         g_rowAdaptive = MakeRow(kGeneral, kIdAdaptive, italianUi ? L"Memoria personale" : L"Personal memory",
-            italianUi ? L"Ricorda su questo PC le correzioni annullate con Esc, le scelte e la punteggiatura in italiano."
+            italianUi ? L"Ricorda le correzioni annullate, le scelte e la punteggiatura in italiano."
                 : L"Remember Italian corrections undone with Esc, choices and punctuation on this PC.");
+        g_rowSequences = MakeRow(kGeneral, kIdSequences, italianUi ? L"Impara parole e sequenze" : L"Learn words and sequences",
+            italianUi ? L"Richiede Completa con Spazio. I dati sono cifrati su questo PC."
+                : L"Italian with Space completion. Encrypted on this PC.");
         g_resetMemory = Button(kGeneral, kIdResetMemory, italianUi ? L"Azzera memoria personale" : L"Reset personal memory");
-        g_guide = Button(kGeneral, kIdGuide, italianUi ? L"Guida rapida" : Pick(L"Open the quick guide", L"Kurzanleitung \x00F6" L"ffnen"));
+        g_guide = Button(kGeneral, kIdGuide, Pick(L"Open the quick guide", L"Kurzanleitung \x00F6" L"ffnen", L"Guida rapida"));
 
         // Language: the languages written, then detection and the one to start with.
-        g_writtenLabel = Label(kLanguage, Pick(L"I write in", L"Ich schreibe auf"));
+        g_writtenLabel = Label(kLanguage, Pick(L"I write in", L"Ich schreibe auf", L"Lingue in cui scrivo"));
         g_writtenOrder = TrayLanguages::InOrder();
         for (int i = 0; i < LanguageState::kLanguageCount; ++i)
         {
             g_written[i] = Add(kLanguage, L"BUTTON", TrayLanguages::Name(g_writtenOrder[i]), BS_CHECKBOX | WS_TABSTOP,
                 kIdWrittenBase + i);
         }
-        g_rowAutoDetect = MakeRow(kLanguage, kIdAutoDetect, Pick(L"Detect the language", L"Sprache automatisch erkennen"),
+        g_rowAutoDetect = MakeRow(kLanguage, kIdAutoDetect, Pick(L"Detect the language", L"Sprache automatisch erkennen", L"Rileva la lingua"),
             Pick(L"From the last words you typed, among the ticked languages.",
-                L"An den zuletzt getippten W\x00F6rtern, unter den angekreuzten Sprachen."));
-        g_rowLanguage.title = Label(kLanguage, Pick(L"Language", L"Sprache"));
+                L"An den zuletzt getippten W\x00F6rtern, unter den angekreuzten Sprachen.", L"Riconosce la lingua dalle ultime parole digitate, tra quelle selezionate."));
+        g_rowLanguage.title = Label(kLanguage, Pick(L"Language", L"Sprache", L"Lingua"));
         g_rowLanguage.sub = Label(kLanguage, L"", true);
         g_rowLanguage.control = Add(kLanguage, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, kIdLanguage);
         g_languageNote = Label(kLanguage, L"", true);
@@ -439,8 +447,11 @@ namespace
             L"Scegli un colore diverso da Automatico per aumentare il contrasto.");
 
         // Keys
+        g_rowTab = MakeRow(kKeys, kIdTab, italianUi ? L"Accetta con Tab" : L"Accept with Tab",
+            italianUi ? L"Inserisce il suggerimento centrale e uno spazio. Esc chiude la barra."
+                : L"Insert the middle suggestion and a space. Esc dismisses the bar.");
         g_keysNote = Label(kKeys, Pick(L"Click a field, then press the new key. Esc cancels.",
-            L"Feld anklicken, dann die neue Taste dr\x00FC" L"cken. Esc bricht ab."), true);
+            L"Feld anklicken, dann die neue Taste dr\x00FC" L"cken. Esc bricht ab.", L"Seleziona un campo e premi i nuovi tasti. Esc annulla."), true);
         const Shortcuts::Action actions[kKeyFieldCount] = { Shortcuts::Action::Count, Shortcuts::Action::TakeRight,
             Shortcuts::Action::Keep, Shortcuts::Action::ToggleEnabled, Shortcuts::Action::SwitchLanguage };
         for (int i = 0; i < kKeyFieldCount; ++i)
@@ -451,12 +462,12 @@ namespace
                 actions[i] == Shortcuts::Action::Count ? 0 : WS_TABSTOP, kIdKeyFieldBase + i);
         }
         g_keysMessage = Label(kKeys, L"", true);
-        g_keysReset = Button(kKeys, kIdKeysReset, Pick(L"Restore the defaults", L"Standard wiederherstellen"));
+        g_keysReset = Button(kKeys, kIdKeysReset, Pick(L"Restore the defaults", L"Standard wiederherstellen", L"Ripristina tasti predefiniti"));
 
         // Excluded apps
         g_appsNote = Label(kApps, Pick(L"OpenCorrect does nothing in checked apps. The list shows the apps open now and "
             L"those already excluded.", L"In abgehakten Apps macht OpenCorrect nichts. Die Liste zeigt die offenen Apps "
-            L"und die schon ausgeschlossenen."), true);
+            L"und die schon ausgeschlossenen.", L"OpenCorrect \u00e8 disattivato nelle app selezionate. Qui trovi le app aperte e quelle gi\u00e0 escluse."), true);
         g_apps = Add(kApps, WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
             WS_TABSTOP | WS_BORDER, kIdApps);
         ListView_SetExtendedListViewStyle(g_apps, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -468,10 +479,10 @@ namespace
         g_appsSort = SortDropDown(kApps, kIdAppsSort);
 
         // Shortcuts
-        g_rowShortcuts = MakeRow(kShortcuts, kIdShortcutsOn, Pick(L"Write out shortcuts", L"K\x00FCrzel ausschreiben"),
+        g_rowShortcuts = MakeRow(kShortcuts, kIdShortcutsOn, Pick(L"Write out shortcuts", L"K\x00FCrzel ausschreiben", L"Espandi le scorciatoie"),
             Pick(L"Space turns \"mfg\" into \"Mit freundlichen Gr\x00FC\x00DF" L"en\". Esc right after brings the "
                 L"shortcut back.", L"Leertaste macht aus \x201Emfg\x201C \x201EMit freundlichen Gr\x00FC\x00DF" L"en\x201C. "
-                L"R\x00FC" L"cktaste direkt danach holt das K\x00FCrzel zur\x00FC" L"ck."));
+                L"R\x00FC" L"cktaste direkt danach holt das K\x00FCrzel zur\x00FC" L"ck.", L"Premi Spazio dopo una sigla per inserire il testo associato. Esc annulla la sostituzione."));
         g_shortcutList = Add(kShortcuts, WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL |
             LVS_SHOWSELALWAYS | WS_TABSTOP | WS_BORDER, kIdShortcutList);
         ListView_SetExtendedListViewStyle(g_shortcutList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -485,20 +496,20 @@ namespace
         }
         g_shortcutTyped = Add(kShortcuts, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP | WS_BORDER, kIdShortcutTyped);
         SendMessageW(g_shortcutTyped, EM_SETLIMITTEXT, kMaxShortcutTypedLength, 0);
-        SendMessageW(g_shortcutTyped, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(Pick(L"Shortcut", L"K\x00FCrzel")));
+        SendMessageW(g_shortcutTyped, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(Pick(L"Shortcut", L"K\x00FCrzel", L"Sigla")));
         g_shortcutExpansion = Add(kShortcuts, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP | WS_BORDER, kIdShortcutExpansion);
         SendMessageW(g_shortcutExpansion, EM_SETLIMITTEXT, kMaxShortcutExpansionLength, 0);
-        SendMessageW(g_shortcutExpansion, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(Pick(L"becomes", L"wird zu")));
-        g_shortcutAdd = Button(kShortcuts, kIdShortcutAdd, Pick(L"Add", L"Hinzuf\x00FCgen"));
-        g_shortcutRemove = Button(kShortcuts, kIdShortcutRemove, Pick(L"Remove", L"Entfernen"));
+        SendMessageW(g_shortcutExpansion, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(Pick(L"becomes", L"wird zu", L"Testo da inserire")));
+        g_shortcutAdd = Button(kShortcuts, kIdShortcutAdd, Pick(L"Add", L"Hinzuf\x00FCgen", L"Aggiungi"));
+        g_shortcutRemove = Button(kShortcuts, kIdShortcutRemove, Pick(L"Remove", L"Entfernen", L"Rimuovi"));
         g_shortcutRestore = Button(kShortcuts, kIdShortcutRestore, Pick(L"Restore the shipped ones",
-            L"Mitgelieferte zur\x00FC" L"ckholen"));
+            L"Mitgelieferte zur\x00FC" L"ckholen", L"Ripristina predefinite"));
         g_shortcutMessage = Label(kShortcuts, L"", true);
 
         // Learned words
         g_wordsNote = Label(kWords, Pick(L"Words you kept (Esc right after a correction) or typed three "
             L"times. Forgotten words are corrected again.", L"W\x00F6rter, die du dreimal behalten (R\x00FC"
-            L"cktaste direkt nach einer Korrektur) oder dreimal getippt hast. Vergessene W\x00F6rter werden wieder korrigiert."), true);
+            L"cktaste direkt nach einer Korrektur) oder dreimal getippt hast. Vergessene W\x00F6rter werden wieder korrigiert.", L"Qui trovi le parole che hai mantenuto con Esc o digitato tre volte. Se le rimuovi, OpenCorrect torna a correggerle."), true);
         // Checkboxes: check the words to forget, then "Forget". A click
         // anywhere on a row checks it (WM_NOTIFY), Space too.
         g_words = Add(kWords, WC_LISTVIEWW, L"", LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
@@ -510,25 +521,25 @@ namespace
         ListView_InsertColumn(g_words, 0, &wordColumn);
         g_wordsSortLabel = SortLabel(kWords);
         g_wordsSort = SortDropDown(kWords, kIdWordsSort);
-        g_wordsEmpty = Label(kWords, Pick(L"No learned words yet.", L"Noch keine gelernten W\x00F6rter."), true);
-        g_forget = Button(kWords, kIdForget, Pick(L"Forget", L"Vergessen"));
-        g_forgetAll = Button(kWords, kIdForgetAll, Pick(L"Forget all...", L"Alle vergessen..."));
+        g_wordsEmpty = Label(kWords, Pick(L"No learned words yet.", L"Noch keine gelernten W\x00F6rter.", L"Nessuna parola appresa."), true);
+        g_forget = Button(kWords, kIdForget, Pick(L"Forget", L"Vergessen", L"Rimuovi"));
+        g_forgetAll = Button(kWords, kIdForgetAll, Pick(L"Forget all...", L"Alle vergessen...", L"Rimuovi tutte\u2026"));
 
         // Updates
-        g_rowCheckUpdates = MakeRow(kUpdates, kIdCheckUpdates, Pick(L"Update automatically", L"Automatisch aktualisieren"),
-            Pick(L"In the background, without notifications.", L"Im Hintergrund, ohne Meldung."));
-        g_updateNow = Button(kUpdates, kIdUpdateNow, Pick(L"Update now", L"Jetzt aktualisieren"));
+        g_rowCheckUpdates = MakeRow(kUpdates, kIdCheckUpdates, Pick(L"Update automatically", L"Automatisch aktualisieren", L"Aggiorna automaticamente"),
+            Pick(L"In the background, without notifications.", L"Im Hintergrund, ohne Meldung.", L"In background, senza notifiche."));
+        g_updateNow = Button(kUpdates, kIdUpdateNow, Pick(L"Update now", L"Jetzt aktualisieren", L"Aggiorna ora"));
         // What "Update now" found: a gray line, never a notification.
         g_updateStatus = Label(kUpdates, L"", true);
         g_version = Label(kUpdates, L"", true);
 
         // Diagnostics (its own build only)
         g_rowDiagnostics = MakeRow(kDiagnostics, kIdDiagnostics,
-            Pick(L"Record corrections to a local file", L"Korrekturen in eine lokale Datei schreiben"),
-            Pick(L"Single words only, never sent anywhere.", L"Nur einzelne W\x00F6rter, wird nie verschickt."));
-        g_diagnosticsOpen = Button(kDiagnostics, kIdDiagnosticsOpen, Pick(L"Open the file", L"Datei \x00F6" L"ffnen"));
-        g_diagnosticsFolder = Button(kDiagnostics, kIdDiagnosticsFolder, Pick(L"Show in Explorer", L"Im Explorer zeigen"));
-        g_diagnosticsClear = Button(kDiagnostics, kIdDiagnosticsClear, Pick(L"Clear the file...", L"Datei leeren..."));
+            Pick(L"Record corrections to a local file", L"Korrekturen in eine lokale Datei schreiben", L"Registra le correzioni in un file locale"),
+            Pick(L"Single words only, never sent anywhere.", L"Nur einzelne W\x00F6rter, wird nie verschickt.", L"Solo singole parole. I dati restano sul PC."));
+        g_diagnosticsOpen = Button(kDiagnostics, kIdDiagnosticsOpen, Pick(L"Open the file", L"Datei \x00F6" L"ffnen", L"Apri il file"));
+        g_diagnosticsFolder = Button(kDiagnostics, kIdDiagnosticsFolder, Pick(L"Show in Explorer", L"Im Explorer zeigen", L"Mostra in Esplora file"));
+        g_diagnosticsClear = Button(kDiagnostics, kIdDiagnosticsClear, Pick(L"Clear the file...", L"Datei leeren...", L"Svuota il file\u2026"));
 
         for (int page = 0; page < kPageCount; ++page)
         {
@@ -578,8 +589,9 @@ namespace
         PlaceRow(g_rowShowPopup, top + 2 * kRowHeight);
         PlaceRow(g_rowMobile, top + 3 * kRowHeight);
         PlaceRow(g_rowAdaptive, top + 4 * kRowHeight);
-        Place(g_guide, kContentLeft, top + 5 * kRowHeight + 20, 200, 32);
-        Place(g_resetMemory, kContentLeft + 220, top + 5 * kRowHeight + 20, 235, 32);
+        PlaceRow(g_rowSequences, top + 5 * kRowHeight);
+        Place(g_guide, kContentLeft, top + 6 * kRowHeight + 6, 200, 32);
+        Place(g_resetMemory, kContentLeft + 220, top + 6 * kRowHeight + 6, 235, 32);
 
         Place(g_writtenLabel, kContentLeft, top + 8, kContentWidth, 20);
         for (int i = 0; i < LanguageState::kLanguageCount; ++i)
@@ -614,6 +626,7 @@ namespace
             Place(g_keyFields[i].field, kContentLeft + kContentWidth - kFieldWidth, y + 6, kFieldWidth, 32);
         }
         Place(g_keysMessage, kContentLeft, top + 28 + kKeyFieldCount * kKeyRow + 4, kContentWidth, 34);
+        PlaceRow(g_rowTab, top + 28 + kKeyFieldCount * kKeyRow + 86);
         Place(g_keysReset, kContentLeft, top + 28 + kKeyFieldCount * kKeyRow + 44, 220, 32);
 
         // The sort drop-down on its own line above the list, at the right.
@@ -720,7 +733,7 @@ namespace
             LVITEMW item{};
             item.mask = LVIF_TEXT;
             item.iItem = static_cast<int>(i);
-            item.pszText = const_cast<wchar_t *>(g_listedApps[i].displayName.c_str());
+            item.pszText = const_cast<wchar_t *>(TrayText::AppName(g_listedApps[i]).c_str());
             int index = ListView_InsertItem(g_apps, &item);
             ListView_SetCheckState(g_apps, index, AppExclusions::IsExcluded(g_listedApps[i].exe));
         }
@@ -735,7 +748,7 @@ namespace
     // "Forget (3)" with three checked; off with none.
     void UpdateForgetButton()
     {
-        std::wstring text = Pick(L"Forget", L"Vergessen");
+        std::wstring text = Pick(L"Forget", L"Vergessen", L"Rimuovi");
         if (!g_checkedWords.empty())
             text += L" (" + std::to_wstring(g_checkedWords.size()) + L")";
         SetWindowTextW(g_forget, text.c_str());
@@ -796,7 +809,7 @@ namespace
 
     void UpdateShortcutButtons()
     {
-        std::wstring text = Pick(L"Remove", L"Entfernen");
+        std::wstring text = Pick(L"Remove", L"Entfernen", L"Rimuovi");
         if (!g_checkedShortcuts.empty())
             text += L" (" + std::to_wstring(g_checkedShortcuts.size()) + L")";
         SetWindowTextW(g_shortcutRemove, text.c_str());
@@ -844,9 +857,9 @@ namespace
             item.pszText = const_cast<wchar_t *>(shortcut.typed.c_str());
             int index = ListView_InsertItem(g_shortcutList, &item);
             ListView_SetItemText(g_shortcutList, index, 1, const_cast<wchar_t *>(shortcut.expansion.c_str()));
-            const wchar_t *kind = shortcut.kind == 0 ? Pick(L"your own", L"eigenes")
-                : shortcut.kind == 1 ? Pick(L"shipped, German", L"mitgeliefert, DE")
-                : shortcut.kind == 2 ? Pick(L"shipped, English", L"mitgeliefert, EN") : Pick(L"shipped, Spanish", L"mitgeliefert, ES");
+            const wchar_t *kind = shortcut.kind == 0 ? Pick(L"your own", L"eigenes", L"Personale")
+                : shortcut.kind == 1 ? Pick(L"shipped, German", L"mitgeliefert, DE", L"Tedesco")
+                : shortcut.kind == 2 ? Pick(L"shipped, English", L"mitgeliefert, EN", L"Inglese") : Pick(L"shipped, Spanish", L"mitgeliefert, ES", L"Spagnolo");
             ListView_SetItemText(g_shortcutList, index, 2, const_cast<wchar_t *>(kind));
         }
         SendMessageW(g_shortcutList, WM_SETREDRAW, TRUE, 0);
@@ -884,13 +897,13 @@ namespace
         if (!IsValidShortcutTyped(typed))
         {
             SetShortcutMessage(Pick(L"A shortcut is 2 to 20 letters, no digits or spaces.",
-                L"Ein K\x00FCrzel hat 2 bis 20 Buchstaben, keine Ziffern oder Leerzeichen."));
+                L"Ein K\x00FCrzel hat 2 bis 20 Buchstaben, keine Ziffern oder Leerzeichen.", L"Usa solo lettere, da 2 a 20."));
             SetFocus(g_shortcutTyped);
             return;
         }
         if (!IsValidShortcutExpansion(expansion))
         {
-            SetShortcutMessage(Pick(L"Enter what it becomes.", L"Gib ein, was daraus werden soll."));
+            SetShortcutMessage(Pick(L"Enter what it becomes.", L"Gib ein, was daraus werden soll.", L"Inserisci il testo."));
             SetFocus(g_shortcutExpansion);
             return;
         }
@@ -898,7 +911,7 @@ namespace
         user.Set(typed, expansion);
         if (!LearnedWordsFile::WriteShortcuts(user.Serialize()))
         {
-            SetShortcutMessage(Pick(L"Couldn't save. Try again.", L"Konnte nicht speichern. Versuch es noch mal."));
+            SetShortcutMessage(Pick(L"Couldn't save. Try again.", L"Konnte nicht speichern. Versuch es noch mal.", L"Riprova a salvare."));
             return;
         }
         SetWindowTextW(g_shortcutTyped, L"");
@@ -919,7 +932,7 @@ namespace
             user.Remove(shortcut.typed, shortcut.kind != 0);
         }
         if (!LearnedWordsFile::WriteShortcuts(user.Serialize()))
-            SetShortcutMessage(Pick(L"Couldn't save. Try again.", L"Konnte nicht speichern. Versuch es noch mal."));
+            SetShortcutMessage(Pick(L"Couldn't save. Try again.", L"Konnte nicht speichern. Versuch es noch mal.", L"Riprova a salvare."));
         FillShortcuts();
     }
 
@@ -928,22 +941,24 @@ namespace
         UserShortcuts user = ReadUserShortcuts();
         user.removed.clear();
         if (!LearnedWordsFile::WriteShortcuts(user.Serialize()))
-            SetShortcutMessage(Pick(L"Couldn't save. Try again.", L"Konnte nicht speichern. Versuch es noch mal."));
+            SetShortcutMessage(Pick(L"Couldn't save. Try again.", L"Konnte nicht speichern. Versuch es noch mal.", L"Riprova a salvare."));
         FillShortcuts();
     }
 
     void UpdateStates()
     {
         SetWindowTextW(g_rowEnabled.sub, (std::wstring(Pick(L"Corrects as you type in every app. Shortcut: ",
-            L"Korrigiert beim Tippen in jeder App. Umschalten: ")) + ShortcutNote(Shortcuts::Action::ToggleEnabled)).c_str());
-        SetWindowTextW(g_languageNote, (std::wstring(Pick(L"Switch at any time: ", L"Umschalten jederzeit: ")) +
+            L"Korrigiert beim Tippen in jeder App. Umschalten: ", L"Corregge mentre scrivi. Per attivare o disattivare usa ")) + ShortcutNote(Shortcuts::Action::ToggleEnabled)).c_str());
+        SetWindowTextW(g_languageNote, (std::wstring(Pick(L"Switch at any time: ", L"Umschalten jederzeit: ", L"Per cambiare lingua usa ")) +
             ShortcutNote(Shortcuts::Action::SwitchLanguage)).c_str());
         for (const KeyField &field : g_keyFields)
             InvalidateRect(field.field, nullptr, FALSE);
         SetToggle(g_rowEnabled.control, LanguageState::IsEnabledSetting());
         SetToggle(g_rowAutoStart.control, LanguageState::IsAutoStartEnabled());
         SetToggle(g_rowMobile.control, LanguageState::MobileCompletion());
+        SetToggle(g_rowTab.control, LanguageState::AcceptWithTab());
         SetToggle(g_rowAdaptive.control, TypingMemory::Enabled());
+        SetToggle(g_rowSequences.control, TypingMemory::SequencesEnabled(), TypingMemory::Enabled());
         SetToggle(g_rowShowPopup.control, LanguageState::IsShowPopupSetting());
         SetToggle(g_rowShortcuts.control, LanguageState::IsShortcutsSetting());
 
@@ -966,8 +981,8 @@ namespace
         }
         SetWindowTextW(g_rowLanguage.sub, detect
             ? Pick(L"Where it starts, until three words you type say otherwise.",
-                L"Damit f\x00E4ngt es an, bis drei getippte W\x00F6rter etwas anderes zeigen.")
-            : Pick(L"Always this one.", L"Gilt immer."));
+                L"Damit f\x00E4ngt es an, bis drei getippte W\x00F6rter etwas anderes zeigen.", L"Lingua usata prima del rilevamento automatico.")
+            : Pick(L"Always this one.", L"Gilt immer.", L"Usa sempre questa lingua."));
 
         LanguageState::Highlight highlight = LanguageState::HighlightSetting();
         int color = highlight.color >= 0 && highlight.color < HighlightColors::kCount ? highlight.color : 0;
@@ -989,17 +1004,17 @@ namespace
             const wchar_t *status = L"";
             switch (Updater::UpdateNowState())
             {
-            case Updater::NowState::Checking: status = Pick(L"Checking...", L"Suche..."); break;
+            case Updater::NowState::Checking: status = Pick(L"Checking...", L"Suche...", L"Verifica in corso\u2026"); break;
             case Updater::NowState::Installing:
                 status = Pick(L"Installing in the background. Restarts by itself.",
-                    L"Wird im Hintergrund installiert. Startet von selbst neu.");
+                    L"Wird im Hintergrund installiert. Startet von selbst neu.", L"Installazione in corso. OpenCorrect si riavvier\u00e0 automaticamente.");
                 break;
-            case Updater::NowState::UpToDate: status = Pick(L"Up to date.", L"Ist aktuell."); break;
+            case Updater::NowState::UpToDate: status = Pick(L"Up to date.", L"Ist aktuell.", L"OpenCorrect \u00e8 aggiornato."); break;
             case Updater::NowState::CheckFailed:
-                status = Pick(L"Couldn't check. Is the PC online?", L"Suche hat nicht geklappt. Ist der PC online?");
+                status = Pick(L"Couldn't check. Is the PC online?", L"Suche hat nicht geklappt. Ist der PC online?", L"Verifica non riuscita. Controlla la connessione.");
                 break;
             case Updater::NowState::CantInstall:
-                status = Pick(L"Couldn't install. Tried again later.", L"Installieren hat nicht geklappt. Neuer Versuch sp\x00E4ter.");
+                status = Pick(L"Couldn't install. Tried again later.", L"Installieren hat nicht geklappt. Neuer Versuch sp\x00E4ter.", L"Installazione non riuscita. OpenCorrect riprover\u00e0 pi\u00f9 tardi.");
                 break;
             default: break;
             }
@@ -1007,8 +1022,8 @@ namespace
         }
         constexpr char version[] = PI_VERSION;
         std::wstring versionText = sizeof(version) > 1
-            ? std::wstring(Pick(L"Installed: version ", L"Installiert: Version ")) + std::wstring(version, version + sizeof(version) - 1)
-            : std::wstring(Pick(L"Development build", L"Entwicklungsversion"));
+            ? std::wstring(Pick(L"Installed: version ", L"Installiert: Version ", L"Versione installata ")) + std::wstring(version, version + sizeof(version) - 1)
+            : std::wstring(Pick(L"Development build", L"Entwicklungsversion", L"Versione di sviluppo"));
         SetWindowTextW(g_version, versionText.c_str());
 
         if (Diagnostics::IsAvailableInThisBuild())
@@ -1154,11 +1169,11 @@ namespace
             return;
         RECT r = item->rcItem;
         FillRect(item->hDC, &r, g_navBrush);
-        bool selected = (item->itemState & ODS_SELECTED) != 0;
-        Gdiplus::Graphics graphics(item->hDC);
-        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        if (selected)
+        if (item->itemState & ODS_SELECTED)
         {
+            // Release GDI+ before using the same DC to draw the label.
+            Gdiplus::Graphics graphics(item->hDC);
+            graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             Gdiplus::SolidBrush back(Gdiplus::Color(255, 230, 230, 232));
             FillRoundRect(graphics, &back, nullptr,
                 Gdiplus::RectF(static_cast<float>(r.left), static_cast<float>(r.top + Scale(2)),
@@ -1221,7 +1236,12 @@ namespace
         Shortcuts::Action action = g_keyFields[g_recording].action;
         StopRecording();
         bool german = TrayText::German();
-        std::wstring name = Shortcuts::Name(key, german);
+        std::wstring name = Shortcuts::Name(key, german, TrayText::Italian());
+        if (key == Shortcuts::Key{VK_TAB, 0} && LanguageState::AcceptWithTab())
+        {
+            SetKeysMessage(L"Tab in uso. Disattiva prima Accetta con Tab.", true);
+            return;
+        }
         switch (Shortcuts::Check(action, key))
         {
         case Shortcuts::Problem::None:
@@ -1231,28 +1251,28 @@ namespace
                 SetKeysMessage(L"", false);
             else
                 SetKeysMessage(name + Pick(L" is in use by another app. The old key stays.",
-                    L" ist von einer anderen App belegt. Die alte Taste bleibt."), true);
+                    L" ist von einer anderen App belegt. Die alte Taste bleibt.", L" \u00e8 in uso in un\u2019altra app. Il comando resta invariato."), true);
             break;
         }
         case Shortcuts::Problem::TypesText:
             SetKeysMessage(name + Pick(L" types a character. Take one with Ctrl or Alt, Tab or an F key.",
-                L" tippt ein Zeichen. Nimm eine mit Strg oder Alt, Tab oder eine F-Taste."), true);
+                L" tippt ein Zeichen. Nimm eine mit Strg oder Alt, Tab oder eine F-Taste.", L" inserisce testo. Prova con Ctrl, Alt o un tasto funzione."), true);
             break;
         case Shortcuts::Problem::Reserved:
             SetKeysMessage(name + Pick(L" is needed for typing. Take another key.",
-                L" braucht man zum Schreiben. Nimm eine andere Taste."), true);
+                L" braucht man zum Schreiben. Nimm eine andere Taste.", L" serve per scrivere. Scegli un altro tasto."), true);
             break;
         case Shortcuts::Problem::NeedsModifier:
             SetKeysMessage(Pick(L"This one needs Ctrl or Alt with it, like Ctrl+Shift+Q, or an F key.",
-                L"Hier braucht es Strg oder Alt dazu, wie Strg+Umschalt+Q, oder eine F-Taste."), true);
+                L"Hier braucht es Strg oder Alt dazu, wie Strg+Umschalt+Q, oder eine F-Taste.", L"Usa Ctrl o Alt insieme a un altro tasto, oppure un tasto funzione."), true);
             break;
         case Shortcuts::Problem::NotATap:
             SetKeysMessage(Pick(L"Alt or the Windows key alone open menus. Take another key.",
-                L"Alt oder die Windows-Taste allein \x00F6" L"ffnen Men\x00FCs. Nimm eine andere Taste."), true);
+                L"Alt oder die Windows-Taste allein \x00F6" L"ffnen Men\x00FCs. Nimm eine andere Taste.", L"Alt e Windows da soli aprono i menu. Scegli un altro tasto."), true);
             break;
         case Shortcuts::Problem::TakenByOther:
-            SetKeysMessage(name + Pick(L" already does \x201C", L" macht schon \x201E") +
-                ActionName(Shortcuts::Holder(key, action)) + Pick(L"\x201D.", L"\x201C."), true);
+            SetKeysMessage(name + Pick(L" already does \x201C", L" macht schon \x201E", L" \u00e8 gi\u00e0 assegnato a \u00ab") +
+                ActionName(Shortcuts::Holder(key, action)) + Pick(L"\x201D.", L"\x201C.", L"\u00bb."), true);
             break;
         }
         UpdateStates();
@@ -1298,13 +1318,15 @@ namespace
         bool recording = index == g_recording;
         bool focused = GetFocus() == hwnd;
         bool broken = !fixed && !ShortcutWorks(g_keyFields[index].action);
-        Gdiplus::Graphics graphics(dc);
-        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        Gdiplus::SolidBrush fill(fixed ? Gdiplus::Color(255, 245, 245, 246) : Gdiplus::Color(255, 251, 251, 252));
-        float width = recording || focused ? static_cast<float>(Scale(2)) : 1.0f;
-        Gdiplus::Pen edge(recording || focused ? Argb(kAccent) : Gdiplus::Color(255, 200, 200, 204), width);
-        FillRoundRect(graphics, &fill, &edge, Gdiplus::RectF(width / 2, width / 2,
-            static_cast<float>(r.right) - width - 1, static_cast<float>(r.bottom) - width - 1), static_cast<float>(Scale(5)));
+        {
+            Gdiplus::Graphics graphics(dc);
+            graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            Gdiplus::SolidBrush fill(fixed ? Gdiplus::Color(255, 245, 245, 246) : Gdiplus::Color(255, 251, 251, 252));
+            float width = recording || focused ? static_cast<float>(Scale(2)) : 1.0f;
+            Gdiplus::Pen edge(recording || focused ? Argb(kAccent) : Gdiplus::Color(255, 200, 200, 204), width);
+            FillRoundRect(graphics, &fill, &edge, Gdiplus::RectF(width / 2, width / 2,
+                static_cast<float>(r.right) - width - 1, static_cast<float>(r.bottom) - width - 1), static_cast<float>(Scale(5)));
+        }
         std::wstring text = FieldText(index);
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, recording ? kAccent : fixed ? kSecondaryText : broken ? RGB(196, 43, 28) : RGB(26, 26, 26));
@@ -1319,6 +1341,9 @@ namespace
         bool recording = index >= 0 && index == g_recording;
         switch (msg)
         {
+        case WM_PRINTCLIENT:
+            DrawKeyField(hwnd, reinterpret_cast<HDC>(wParam));
+            return 0;
         case WM_PAINT:
         {
             PAINTSTRUCT paint;
@@ -1430,18 +1455,23 @@ namespace
             LanguageState::WriteMobileCompletion(!LanguageState::MobileCompletion());
             SetToggle(g_rowMobile.control, LanguageState::MobileCompletion());
             break;
+        case kIdSequences:
+            if (TypingMemory::Enabled() && !TypingMemory::SetSequencesEnabled(!TypingMemory::SequencesEnabled()))
+                MessageBoxW(g_window, L"Impossibile aggiornare la memoria personale.", L"OpenCorrect", MB_OK | MB_ICONWARNING);
+            UpdateStates();
+            break;
         case kIdAdaptive:
         case kIdResetMemory:
         {
             bool reset = id == kIdResetMemory;
             bool italianUi = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN;
-            if (reset && MessageBoxW(g_window, italianUi ? L"Azzerare le preferenze di scrittura? Il dizionario personale rimane invariato."
-                : L"Clear typing preferences? Your personal dictionary will be preserved.",
+            if (reset && MessageBoxW(g_window, italianUi ? L"Azzerare preferenze, frequenze e sequenze di scrittura? Il dizionario personale rimane invariato."
+                : L"Clear typing preferences, frequencies and sequences? Your personal dictionary will be preserved.",
                 L"OpenCorrect", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) break;
             bool enabled = TypingMemory::Enabled();
             if (!TypingMemory::Configure(reset ? enabled : !enabled, reset))
                 MessageBoxW(g_window, L"Impossibile aggiornare la memoria personale.", L"OpenCorrect", MB_OK | MB_ICONWARNING);
-            SetToggle(g_rowAdaptive.control, TypingMemory::Enabled());
+            UpdateStates();
             break;
         }
         case kIdGuide: Send(kMenuIdGuide); break;
@@ -1493,8 +1523,23 @@ namespace
                 FillWords();
             }
             break;
+        case kIdTab:
+        {
+            bool enable = !LanguageState::AcceptWithTab();
+            if (enable && Shortcuts::Holder({VK_TAB, 0}, Shortcuts::Action::Count) != Shortcuts::Action::Count)
+            {
+                SetKeysMessage(L"Tab in uso. Cambia prima la scorciatoia esistente.", true);
+                break;
+            }
+            LanguageState::WriteAcceptWithTab(enable);
+            bool saved = LanguageState::AcceptWithTab() == enable;
+            SetKeysMessage(saved ? L"" : L"Impossibile salvare la preferenza Tab.", !saved);
+            UpdateStates();
+            break;
+        }
         case kIdKeysReset:
         {
+            LanguageState::WriteAcceptWithTab(false);
             std::wstring failed;
             for (int i = 0; i < static_cast<int>(Shortcuts::Action::Count); ++i)
             {
@@ -1502,10 +1547,10 @@ namespace
                 Shortcuts::Key key = Shortcuts::Default(action);
                 bool ok = g_hooks.setShortcut != nullptr ? g_hooks.setShortcut(action, key) : (Shortcuts::Write(action, key), true);
                 if (!ok)
-                    failed = Shortcuts::Name(key, TrayText::German());
+                    failed = Shortcuts::Name(key, TrayText::German(), TrayText::Italian());
             }
-            SetKeysMessage(failed.empty() ? Pick(L"The default keys are back.", L"Die Standardtasten sind zur\x00FC" L"ck.")
-                : failed + Pick(L" is in use by another app.", L" ist von einer anderen App belegt."), !failed.empty());
+            SetKeysMessage(failed.empty() ? Pick(L"The default keys are back.", L"Die Standardtasten sind zur\x00FC" L"ck.", L"Tasti predefiniti ripristinati.")
+                : failed + Pick(L" is in use by another app.", L" ist von einer anderen App belegt.", L" \u00e8 in uso in un\u2019altra app."), !failed.empty());
             UpdateStates();
             break;
         }
@@ -1753,7 +1798,9 @@ namespace SettingsWindow
             windowClass.cbSize = sizeof(windowClass);
             windowClass.lpfnWndProc = WindowProc;
             windowClass.hInstance = instance;
-            windowClass.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+            windowClass.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(IDI_OPENCORRECT));
+            windowClass.hIconSm = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(IDI_OPENCORRECT),
+                IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
             windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
             windowClass.lpszClassName = L"CorrettoreItalianoSettings";
             RegisterClassExW(&windowClass);
@@ -1793,8 +1840,8 @@ namespace SettingsWindow
             x = info.rcMonitor.left - width - 100;
             y = info.rcMonitor.top;
         }
-        std::wstring title = std::wstring(Product::kDisplayName) + L" 2.0 Preview - " +
-            (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN ? L"Impostazioni" : Pick(L"settings", L"Einstellungen"));
+        std::wstring title = std::wstring(Product::kDisplayName) + (TrayText::Italian() ? L" 2.0 (anteprima) \u2014 " : L" 2.0 Preview - ") +
+            (Pick(L"settings", L"Einstellungen", L"Impostazioni"));
         g_window = CreateWindowExW(WS_EX_CONTROLPARENT, L"CorrettoreItalianoSettings", title.c_str(), style, x, y, width, height,
             nullptr, nullptr, instance, nullptr);
         if (g_window == nullptr)
@@ -1873,7 +1920,22 @@ namespace SettingsWindow
             HDC memory = CreateCompatibleDC(screen);
             HBITMAP bitmap = CreateCompatibleBitmap(screen, client.right, client.bottom);
             HGDIOBJ old = SelectObject(memory, bitmap);
-            PrintWindow(g_window, memory, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
+            // Draw the current page directly. PrintWindow can reuse tiles
+            // from an earlier page before the compositor has presented it.
+            SendMessageW(g_window, WM_ERASEBKGND, reinterpret_cast<WPARAM>(memory), 0);
+            for (const auto &control : g_controls)
+            {
+                if (!IsWindowVisible(control.hwnd)) continue;
+                RECT box{};
+                GetWindowRect(control.hwnd, &box);
+                MapWindowPoints(nullptr, g_window, reinterpret_cast<POINT *>(&box), 2);
+                int state = SaveDC(memory);
+                IntersectClipRect(memory, box.left, box.top, box.right, box.bottom);
+                SetViewportOrgEx(memory, box.left, box.top, nullptr);
+                SendMessageW(control.hwnd, WM_PRINT, reinterpret_cast<WPARAM>(memory),
+                    PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND | PRF_CHILDREN);
+                RestoreDC(memory, state);
+            }
             SelectObject(memory, old);
             Gdiplus::Bitmap image(bitmap, nullptr);
             std::wstring path = folder + L"\\" + kFiles[page] + L".png";

@@ -2,6 +2,8 @@
 
 #include <windows.h>
 #include <string>
+#include <string_view>
+#include <vector>
 
 // The keys the user can change (the settings window's "Keys" page): two the
 // bar listens to in every app (taking the right word, keeping the word as
@@ -32,6 +34,10 @@ namespace Shortcuts
         bool IsTap() const { return modifiers == 0 && (vk == VK_CONTROL || vk == VK_SHIFT); }
     };
 
+    // Current words use the middle slot. Next words are ranked best first.
+    std::wstring_view TabChoice(bool enabled, bool visible, UINT modifiers, std::wstring_view word,
+                                std::wstring_view middle, const std::vector<std::wstring> &next);
+
     Key Default(Action action);
 
     // The saved key, or the default; a saved one that's no longer allowed
@@ -46,7 +52,7 @@ namespace Shortcuts
     Key Unpack(DWORD value, Action action);
 
     // "Strg", "Strg+Umschalt+Q", "Tab", "F2", in Windows' language.
-    std::wstring Name(Key key, bool german);
+    std::wstring Name(Key key, bool german, bool italian = false);
 
     // Whether key can do action, and if not, why (for the settings window).
     enum class Problem

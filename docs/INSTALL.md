@@ -1,6 +1,6 @@
-# Install OpenCorrect 2.0 Preview 2
+# Install OpenCorrect 2.0 Preview 3
 
-[Italiano](INSTALL.it.md) · [Download both platforms](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Features](../README.md)
+[Italiano](INSTALL.it.md) · [Download both platforms](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Features](../README.md)
 
 Choose **one** package for the computer you use. GitHub’s automatically generated source archives are for developers. The Windows installer and Mac ZIP already contain the Italian model.
 
@@ -11,14 +11,14 @@ Download `SHA256SUMS.txt` from the same release. From the directory containing b
 Windows PowerShell
 
 ```powershell
-(Get-FileHash .\OpenCorrect-2.0.0-preview.2-Windows-x64-Setup.exe -Algorithm SHA256).Hash
+(Get-FileHash .\OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe -Algorithm SHA256).Hash
 Get-Content .\SHA256SUMS.txt
 ```
 
 Mac Terminal
 
 ```bash
-shasum -a 256 OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
+shasum -a 256 OpenCorrect-2.0.0-preview.3-macOS-arm64.zip
 cat SHA256SUMS.txt
 ```
 
@@ -31,7 +31,11 @@ Compare all 64 hexadecimal characters with the line for your filename, ignoring 
 3. Run the new installer. Launch **OpenCorrect (sperimentale)** from Start. Open settings from the notification area. Turn on **Enabled**, **Show the bar** and **Completa con Spazio**. Select **Italiano**. For a first test, disable automatic language switching. **Start with Windows** is optional.
 4. Reopen the target editor. The text service loads into individual applications. Processes that were already running may retain an older service until fully closed.
 
-To pause, switch off **Enabled**. To remove the app, exit OpenCorrect, close editors and uninstall through Windows Settings. For rollback, use the [previous release](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview) after a clean uninstall. Keep any personal vocabulary private.
+To pause, switch off **Enabled**. To remove the app, exit OpenCorrect, close editors and uninstall through Windows Settings. For rollback, use the [previous release](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) after a clean uninstall. Keep any personal vocabulary private.
+
+### Windows interface
+
+The tray, notifications and settings support Italian as a Windows display language. Writing languages remain independent. The tricolor icon turns gray when correction is disabled. To change it, toggle automatic correction or use the shortcut shown in the menu.
 
 ## macOS
 
@@ -46,9 +50,25 @@ To pause, select your usual input source. To uninstall, switch away, remove Open
 
 In a new document in Notepad or TextEdit, temporarily disable the editor’s own autocorrection to isolate the test. Type `voglio anch` by hand. Press **Space** with **anche** highlighted. Try **Esc** immediately afterward. Repeat and use a period instead. Then type `Buona ` and click **giornata**. Restore your editor’s settings afterward.
 
+### Accept with Tab on Windows
+
+Enable **Settings → Keys → Accept with Tab**. The switch defaults to off. If Tab already has an assignment, change that shortcut first.
+
+- Type `anch` and press **Tab** when **anche** appears in the middle. OpenCorrect completes the word and adds a space.
+- After `Buona `, press **Tab** to insert the central next word and a space. Personal preferences can change the choice.
+- Press **Esc** to dismiss the bar before using Tab for navigation. Esc may first undo an immediate correction. A hidden bar or missing proposal leaves Tab to the app. **Shift+Tab** and **Ctrl+Tab** retain their usual behavior.
+
 ## Memory
 
 Choose **General → Personal memory** on Windows or **Impostazioni OpenCorrect… → Memoria personale** on Mac. This setting starts off on fresh profiles. Disabling it preserves the counters. Use **Reset personal memory** or **Azzera memoria…** to clear them before removing the app. Windows learned words are managed separately. [Privacy details](../SECURITY.md#personal-memory).
+
+### Learn words and sequences on Windows
+
+Under **General**, enable **Personal memory**, **Completa con Spazio** and **Learn words and sequences**. Show the bar and choose Italian. The new switch defaults to off even for existing memory users.
+
+Manually type `Buona riunione oggi` on three separate lines in Notepad without accepting suggestions. The first letter of `oggi` confirms `riunione`. Wait a few seconds, then type `Buona ` on a new line. Look for **riunione** in the bar. Explicit choices can take priority. Click a next word to insert it.
+
+Only dictionary entries qualify. Personal completions start at three letters. Continuations use one or two preceding words. Scores halve every 30 days without reinforcement. Hosts that omit keystroke or edit events may prevent learning. Disabling preserves counts. **Reset personal memory** also clears this profile and leaves the separate learned dictionary intact.
 
 ## Troubleshooting
 

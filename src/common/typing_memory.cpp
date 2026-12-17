@@ -3,6 +3,9 @@
 #include "background_writer.h"
 #include "process_security.h"
 #include <windows.h>
+#include <wincrypt.h>
+#include <atomic>
+#include <type_traits>
 #endif
 #include "../prediction/casing.h"
 #include <algorithm>
@@ -94,7 +97,7 @@ namespace TypingMemory
     }
 
 #if defined(_WIN32) && !defined(OC_PROFILE_ONLY)
-    // One bounded registry value. A generation change invalidates writes
+    // Preserve the original preferences layout. A generation change invalidates writes
     // queued before the user disabled or cleared personalization.
     struct Stored
     {
@@ -112,7 +115,15 @@ namespace TypingMemory
         return data;
     }
 
-    static bool Change(const wchar_t *path, DWORD expected, uint64_t key, bool enabled, bool reset)
+    static bool OptedIn(const wchar_t *path)
+    {
+        DWORD value = 0, bytes = sizeof(value);
+        return RegGetValueW(HKEY_CURRENT_USER, path, L"LearnSequences", RRF_RT_REG_DWORD,
+            nullptr, &value, &bytes) == ERROR_SUCCESS && value == 1;
+    }
+
+    static bool Change(const wchar_t *path, DWORD expected, uint64_t key, bool enabled, bool reset,
+                       int sequences = -1)
     {
         if (!ProcessSecurity::MayWriteUserFiles()) return false;
         HANDLE lock = ProcessSecurity::OpenLockMutex(L"Local\\OpenCorrectPreferencesV1");
@@ -127,10 +138,19 @@ namespace TypingMemory
                 if (key) data.profile.Add(key);
                 else
                 {
+                    if (sequences >= 0) enabled = (data.epoch & 1) != 0;
                     data.epoch = ((data.epoch + 2u) & ~1u) | (enabled ? 1u : 0u);
                     if (reset) data.profile = {};
                 }
                 ok = RegSetKeyValueW(HKEY_CURRENT_USER, path, L"Preferences", REG_BINARY, &data, sizeof(data)) == ERROR_SUCCESS;
+                if (ok && sequences >= 0)
+                    ok = RegSetKeyValueW(HKEY_CURRENT_USER, path, L"LearnSequences", REG_DWORD,
+                        &sequences, sizeof(sequences)) == ERROR_SUCCESS;
+                if (ok && reset)
+                {
+                    auto status = RegDeleteKeyValueW(HKEY_CURRENT_USER, path, L"PersonalV1");
+                    ok = status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+                }
             }
             ReleaseMutex(lock);
         }
@@ -163,12 +183,162 @@ namespace TypingMemory
     bool Enabled() { return (Read(kPath).epoch & 1) != 0; }
     bool Configure(bool enabled, bool reset) { return Change(kPath, 0, 0, enabled, reset); }
 
+    bool SequencesEnabled() { return OptedIn(kPath); }
+    bool SetSequencesEnabled(bool enabled) { return Change(kPath, 0, 0, false, false, enabled); }
+
+    static unsigned Today()
+    {
+        FILETIME time;
+        GetSystemTimeAsFileTime(&time);
+        return static_cast<unsigned>(((uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime) / 864000000000ULL);
+    }
+
+    // Only the worker opens the encrypted profile. Never fall back to plaintext
+    // or replace a profile which is unreadable or has a different format.
+    static_assert(std::is_trivially_copyable_v<Personal::Model>);
+    static bool Load(const wchar_t *path, Personal::Model &model)
+    {
+        std::array<BYTE, sizeof(model)+4096> buffer;
+        DWORD bytes = sizeof(buffer);
+        auto result = RegGetValueW(HKEY_CURRENT_USER, path, L"PersonalV1", RRF_RT_REG_BINARY,
+            nullptr, buffer.data(), &bytes);
+        if (result == ERROR_FILE_NOT_FOUND) return true;
+        if (result != ERROR_SUCCESS || !bytes) return false;
+        DATA_BLOB input{bytes, buffer.data()}, plain{};
+        if (!CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &plain))
+            return false;
+        bool ok = plain.cbData == sizeof(model);
+        if (ok) memcpy(&model, plain.pbData, sizeof(model));
+        SecureZeroMemory(plain.pbData, plain.cbData);
+        LocalFree(plain.pbData);
+        return ok && model.Valid();
+    }
+
+    static bool Save(const wchar_t *path, Personal::Model &model)
+    {
+        DATA_BLOB input{sizeof(model), reinterpret_cast<BYTE *>(&model)}, cipher{};
+        if (!CryptProtectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &cipher))
+            return false;
+        auto status = RegSetKeyValueW(HKEY_CURRENT_USER, path, L"PersonalV1", REG_BINARY,
+            cipher.pbData, cipher.cbData);
+        LocalFree(cipher.pbData);
+        return status == ERROR_SUCCESS;
+    }
+
+    // Cross-process read/merge/write uses the same lock as reset and opt-out.
+    static std::shared_ptr<const Personal::Model> Sync(const wchar_t *path, DWORD epoch, Personal::Sample sample)
+    {
+        if (!(epoch & 1) || !ProcessSecurity::MayWriteUserFiles()) return {};
+        auto model = std::make_shared<Personal::Model>();
+        HANDLE lock = ProcessSecurity::OpenLockMutex(L"Local\\OpenCorrectPreferencesV1");
+        if (!lock) return {};
+        auto wait = WaitForSingleObject(lock, 200);
+        bool ok = false;
+        if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED)
+        {
+            ok = epoch == Read(path).epoch && OptedIn(path) && Load(path, *model);
+            if (ok && sample.fingerprint)
+            {
+                model->Add(sample, Today());
+                ok = Save(path, *model);
+            }
+            ReleaseMutex(lock);
+        }
+        CloseHandle(lock);
+        return ok ? model : nullptr;
+    }
+
+    struct Cache
+    {
+        std::atomic<std::shared_ptr<const Personal::Model>> current;
+    };
+
+    static void Schedule(std::shared_ptr<Cache> cache, DWORD epoch, Personal::Sample sample)
+    {
+        // BackgroundWriter has a synchronous fallback on thread-pool failure.
+        // Skip optional model I/O in that case, and bound outstanding work.
+        if (cache.use_count() > 16) return;
+        BackgroundWriter::Queue([cache, epoch, sample, caller = GetCurrentThreadId()] {
+            if (caller != GetCurrentThreadId())
+                cache->current.store(Sync(kPath, epoch, sample));
+        });
+    }
+
+    void Session::Confirm(bool nextLetter)
+    {
+        auto sample = sequence.Confirm(nextLetter);
+        if (_cache && sample.fingerprint) Schedule(_cache, _epoch, sample);
+    }
+
+    void Session::Predict(const SuggestionEngine &engine, std::wstring_view before,
+                          std::vector<std::wstring> &choices) const
+    {
+        if (_cache)
+            if (auto model = _cache->current.load()) model->Rank(engine, before, choices, Today());
+    }
+
+    void Session::Personalize(const SuggestionEngine &engine, std::wstring_view before, Suggestions &s) const
+    {
+        if (_cache)
+            if (auto model = _cache->current.load()) model->Complete(engine, before, s, Today());
+    }
+
+#ifdef OC_MEMORY_TEST
+    bool TestPersonalStorage(const SuggestionEngine &engine)
+    {
+        const auto path = std::wstring(L"Software\\OpenCorrectPersonalTest-") + std::to_wstring(GetCurrentProcessId());
+        const auto p = path.c_str();
+        HKEY key = nullptr;
+        DWORD disposition = 0;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, p, 0, nullptr, REG_OPTION_VOLATILE, KEY_WRITE, nullptr,
+            &key, &disposition) != ERROR_SUCCESS) return false;
+        RegCloseKey(key);
+        if (disposition != REG_CREATED_NEW_KEY) return false;
+        Personal::Stream stream;
+        stream.Boundary(5, L' ');
+        stream.Finish(engine, L"Buona ", L"Buona");
+        stream.Confirm();
+        stream.Boundary(8, L' ');
+        stream.Finish(engine, L"Buona riunione ", L"riunione");
+        auto sample = stream.Confirm();
+        bool ok = Change(p, 0, 0, true, false) && !Sync(p, Read(p).epoch, sample) &&
+            Change(p, 0, 0, true, false, 1);
+        auto epoch = Read(p).epoch;
+        for (int i = 0; i < 3; ++i) ok = ok && Sync(p, epoch, sample);
+        auto saved = Sync(p, epoch, {});
+        std::vector<std::wstring> choices;
+        if (saved) saved->Rank(engine, L"Buona ", choices, Today());
+        ok = ok && choices.size() == 3 && choices.front() == L"riunione" &&
+            Change(p, 0, 0, true, false, 0) && !Sync(p, epoch, sample) &&
+            Change(p, 0, 0, true, false, 1) && !Sync(p, epoch, sample);
+        epoch = Read(p).epoch;
+        DWORD bad = 1;
+        ok = ok && RegSetKeyValueW(HKEY_CURRENT_USER, p, L"PersonalV1", REG_BINARY, &bad, sizeof(bad)) == ERROR_SUCCESS &&
+            !Sync(p, epoch, sample) && Change(p, 0, 0, true, true) && !Sync(p, epoch, sample);
+        auto cleared = Sync(p, Read(p).epoch, {});
+        return RegDeleteKeyW(HKEY_CURRENT_USER, p) == ERROR_SUCCESS && ok && cleared && !cleared->Size();
+    }
+#endif
+
     void Session::Refresh()
     {
         auto now = GetTickCount64();
         if (now < _refreshAfter) return;
         _refreshAfter = now + 1000;
         auto data = ProcessSecurity::MayWriteUserFiles() ? Read(kPath) : Stored{};
+        bool active = (data.epoch & 1) && OptedIn(kPath);
+        if (!active || _epoch != data.epoch)
+        {
+            sequence = {};
+            _cache.reset();
+            _nextSync = 0;
+        }
+        if (active && now >= _nextSync)
+        {
+            if (!_cache) _cache = std::make_shared<Cache>();
+            Schedule(_cache, data.epoch, {});
+            _nextSync = now + 5000;
+        }
         _epoch = data.epoch;
         _profile = (_epoch & 1) ? data.profile : Profile{};
     }

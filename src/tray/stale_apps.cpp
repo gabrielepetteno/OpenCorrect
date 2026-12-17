@@ -1,4 +1,5 @@
 #include "stale_apps.h"
+#include "tray_text.h"
 #include "open_apps.h"
 
 #include <windows.h>
@@ -245,7 +246,7 @@ namespace StaleApps
 
     std::wstring JoinNames(const std::vector<AppExclusions::App> &apps, bool german)
     {
-        const wchar_t *and_ = german ? L" und " : L" and ";
+        const wchar_t *and_ = TrayText::Italian() ? L" e " : german ? L" und " : L" and ";
         // At most four names, so the notice and the menu line stay short.
         constexpr size_t kMaxNames = 4;
         size_t named = apps.size() <= kMaxNames ? apps.size() : kMaxNames - 1;
@@ -254,10 +255,12 @@ namespace StaleApps
         {
             if (i > 0)
                 text += i + 1 == named && named == apps.size() ? and_ : L", ";
-            text += apps[i].displayName;
+            text += TrayText::AppName(apps[i]);
         }
         if (named < apps.size())
-            text += and_ + std::to_wstring(apps.size() - named) + (german ? L" weitere" : L" more");
+            text += TrayText::Italian()
+                ? L" e altre " + std::to_wstring(apps.size() - named)
+                : and_ + std::to_wstring(apps.size() - named) + (german ? L" weitere" : L" more");
         return text;
     }
 }
