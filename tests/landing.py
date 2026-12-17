@@ -59,9 +59,9 @@ def exercise(browser, width, height, output, touch=False, reduced=False):
         row = rows.nth(index)
         assert row.get_by_role("rowheader").is_visible()
         assert all(term in row.inner_text() for term in terms), row.inner_text()
-    for source in ("https://www.grammarly.com/plans",
-                   "https://support.grammarly.com/hc/en-us/articles/19812297751053-Get-started-with-Grammarly",
-                   "https://languagetool.org/it/premium",
+    assert not rows.nth(1).locator("a").count(), "Keep Grammarly as plain text"
+    assert not page.locator('a[href*="grammarly.com" i]').count()
+    for source in ("https://languagetool.org/it/premium",
                    "https://languagetool.org/mac-desktop",
                    "https://dev.languagetool.org/http-server"):
         assert comparison.locator(f'a[href="{source}"]').is_visible()
@@ -70,6 +70,17 @@ def exercise(browser, width, height, output, touch=False, reduced=False):
     assert table.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     author = page.locator("#autore")
     assert "Gabriele Pettenò" in author.inner_text()
+    portrait = author.locator('img[src="assets/gabriele.png"]')
+    assert portrait.is_visible()
+    assert portrait.evaluate("""img => {
+        const box = img.getBoundingClientRect();
+        const text = img.parentElement.querySelectorAll('p, h2');
+        return img.complete && img.naturalWidth >= 300 && box.width >= 90 &&
+            box.left >= 0 && box.right <= innerWidth && [...text].every(el => {
+                const r = el.getBoundingClientRect();
+                return r.right <= box.left || r.top >= box.bottom;
+            });
+    }"""), "Author portrait missing, clipped or covering text"
     for profile in ("https://github.com/gabrielepetteno", "https://www.linkedin.com/in/gabrielepetteno/"):
         assert author.locator(f'a[href="{profile}"]').is_visible()
     assert not page.locator('a[href^="mailto:"], a[href^="tel:"]').count()
