@@ -19,6 +19,7 @@ add_executable(PredictiveInputTray WIN32
     installer_file.h
     installer_file.cpp
     resource.rc
+    ../common/typing_memory.cpp
     ../common/product.h
     ../common/language_state.h
     ../common/language_state.cpp

@@ -12,12 +12,16 @@ Type `perche` and press **Space** to get `perché`. Start typing `anch` and the 
 | :---: | :---: |
 | ![White Windows suggestion bar showing Italian word completion](docs/images/Barra-Bianca.png) | ![Dark Windows suggestion bar showing Italian word completion](docs/images/Barra-Notte.png) |
 
-**Experimental source build for Windows x64.** There is no stable installer. The preview below runs in its own text box. The system-wide Windows Text Services Framework (TSF) component still needs compatibility and language-switching tests.
+**[Download OpenCorrect 2.0 Preview for Windows x64](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview)** · Free and open source
+
+The unsigned installer requires administrator approval and a clean installation. Check the download against `SHA256SUMS.txt`. Launch OpenCorrect from Start, open settings from the tray, select **Italiano** and enable the bar and **Completa con Spazio**. Reopen your editor. Compatibility varies by application.
+
+**Personal memory** is optional and off by default. In the tray, use **General → Personal memory** to remember repeated corrections undone with Esc, next-word choices and punctuation preferences across restarts. Reset it on the same page. [Local storage and limits](SECURITY.md#personal-memory).
 
 ## What the fork adds
 
 - **Italian spelling correction.** A 120,000-entry frequency list ranks candidates. Additional word forms protect valid spellings, including inflected verbs and attached pronouns such as `immobilizzo` and `riscrivilo`.
-- **Predictive text for a physical keyboard.** Optional completion on Space, local ranking by the previous word and three clickable next-word suggestions for supported Italian contexts. Unlisted contexts can produce no suggestions.
+- **Predictive text for a physical keyboard.** Optional completion on Space, local ranking by the previous word and three clickable next-word suggestions for supported Italian contexts. The [2.0 preview](docs/ITALIAN-PROTOTYPE.md#opencorrect-20-preview) includes an offline model that looks back up to two words. Without it, a small built-in phrase list remains available.
 - **Editing controls.** Space accepts a highlighted completion. Esc dismisses it or immediately restores the original. Backspace deletes normally. A period or comma after an accepted correction can replace the trailing space.
 - **Personalization.** Repeated dictionary words can move up the ranking after three uses in the same engine session. Choose a light, dark or petrol-colored theme, text size, highlight and opacity.
 
@@ -41,7 +45,7 @@ In **Prova di scrittura**, try `voglio anch` followed by Space. The preview leav
 
 ## Privacy and limitations
 
-Local prediction uses dictionaries and rules. Session ranking stays in memory. The separate learned-word feature can save individual words locally. The installed TSF component processes text inside supported apps. Keep diagnostic logging disabled for everyday writing.
+Local prediction uses dictionaries, rules and Italian n-gram statistics. Session frequency counts expire when the engine closes. Personal memory uses a separate local profile. The separate learned-word feature can save individual words locally. The installed TSF component processes text inside supported apps. Keep diagnostic logging disabled for everyday writing.
 
 For Italian tests select **Italiano** and turn automatic language detection off. Switching from English can cause unwanted changes. Names, valid words and app-specific text fields still need testing. See [audit results, dictionary sources and release blockers](docs/ITALIAN-PROTOTYPE.md).
 

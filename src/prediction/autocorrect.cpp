@@ -343,6 +343,7 @@ std::optional<Autocorrector::Suggestion> Autocorrector::Suggest(std::wstring_vie
     bool haveBest = false;
     uint32_t best = 0;
     float bestScore = 0.0f;
+    float minFrequency = 0.0f;
     float bestConfidence = -1.0f;
     int bestEdits = 1;
 
@@ -370,6 +371,14 @@ std::optional<Autocorrector::Suggestion> Autocorrector::Suggest(std::wstring_vie
     auto consider = [&](uint32_t index, float sourceLimit)
     {
         ++_stats.considered;
+        // Even a perfect match cannot score above 1 + the largest
+        // frequency bonus. Recompute the inverse bound only on a new
+        // winner. Leave slack for float rounding and preserve tie order.
+        if (_dictionary.FrequencyAt(index) < minFrequency)
+        {
+            ++_stats.boundedOut;
+            return;
+        }
         std::wstring_view candidate = _dictionary.WordAt(index);
         if (typedHasApostrophe && candidate.find(L'\'') == std::wstring_view::npos)
             return;
@@ -423,6 +432,7 @@ std::optional<Autocorrector::Suggestion> Autocorrector::Suggest(std::wstring_vie
         {
             haveBest = true;
             bestScore = score;
+            minFrequency = std::pow(10.0f, (score - 1.001f) / kSlipFrequencyWeight);
             best = index;
             bestConfidence = candidateConfidence;
             bestEdits = edits;

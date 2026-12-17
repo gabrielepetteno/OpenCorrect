@@ -77,6 +77,32 @@ float LanguageDetector::PairEvidence(Language a, Language b, std::wstring_view l
     return std::clamp(evidence, -settings.maxWordEvidence, settings.maxWordEvidence);
 }
 
+// Recognition and permission to replace are separate decisions. Keep
+// a plausible foreign word clickable even when the sentence is ambiguous.
+void LanguageDetector::ProtectOtherLanguages(Suggestions &s, Language detected, unsigned allowed,
+    const SuggestionEngine &italian) const
+{
+    if (!s.middleIsActive || s.word.empty() || !(allowed & Bit(Language::Italian)) ||
+        !(allowed & ~Bit(detected)) || !s.why || std::wstring_view(s.why) == L"shortcut")
+        return;
+    auto word = Normalized(s.word);
+    if (detected == Language::Italian && std::wstring_view(s.why) == L"contraction") return;
+    for (int i = 0; i < kLanguageCount; ++i)
+    {
+        auto other = static_cast<Language>(i);
+        if (other == detected || !(allowed & Bit(other)) || !_lists[i]) continue;
+        if (!_lists[i]->Contains(word) && !(other == Language::Italian && italian.IsItalianForm(word)))
+            continue;
+        // Don't suppress a likely completion in the current language
+        // just because a subtitle list also includes the same fragment.
+        if (PairEvidence(detected, other, word) > 0.0f) continue;
+        s.middleIsActive = false;
+        s.learnIfKept = false;
+        s.why = L"protected multilingual word";
+        return;
+    }
+}
+
 float LanguageDetector::WordEvidence(std::wstring_view lowerWord) const
 {
     return PairEvidence(Language::German, Language::English, lowerWord);
@@ -170,47 +196,62 @@ float LanguageDetector::Evidence(std::wstring_view text, const TypedWords *typed
 LanguageDetector::Language LanguageDetector::Detect(std::wstring_view textBeforeCaret, Language selected,
     const TypedWords *typed, bool lastWordTyped, unsigned allowed) const
 {
-    // Each other language that takes part is weighed against the selected
-    // one, word by word (with two languages exactly the German/English
-    // evidence above): it takes over when its evidence beats the tray's
-    // bias and enough words clearly belong to it - clearly against every
-    // language taking part, so a Spanish word that is also English doesn't
-    // count for English. Of several, the one with the most evidence.
     allowed |= Bit(selected);
-    Language candidates[kLanguageCount];
-    int candidateCount = 0;
+    const int base = static_cast<int>(selected);
+    unsigned active = 0;
     for (int i = 0; i < kLanguageCount; ++i)
-    {
-        if ((allowed & (1u << i)) != 0 && _lists[i] != nullptr && i != static_cast<int>(selected))
-            candidates[candidateCount++] = static_cast<Language>(i);
-    }
-    if (candidateCount == 0 || _lists[static_cast<int>(selected)] == nullptr)
+        if ((allowed & (1u << i)) && _lists[i] != nullptr)
+            active |= 1u << i;
+    if (!(active & Bit(selected)) || active == Bit(selected))
         return selected;
 
-    std::vector<CountedWord> words = CountedWords(textBeforeCaret, typed, lastWordTyped);
-    auto takesPart = [&](int i) { return (allowed & (1u << i)) != 0 && _lists[i] != nullptr; };
+    // A frequency lookup is a binary search. Reuse each lookup across
+    // all language pairs instead of searching again for every comparison.
+    float totals[kLanguageCount]{};
+    int votes[kLanguageCount]{};
+    bool strongFirst[kLanguageCount]{};
+    auto words = CountedWords(textBeforeCaret, typed, lastWordTyped);
+    for (const auto &word : words)
+    {
+        int counts[kLanguageCount]{};
+        double shares[kLanguageCount]{};
+        for (int i = 0; i < kLanguageCount; ++i)
+        {
+            if (!(active & (1u << i))) continue;
+            counts[i] = _lists[i]->FrequencyOf(word.word);
+            shares[i] = (counts[i] + 1.0) / (std::max<int64_t>)(1, _lists[i]->TotalFrequency());
+        }
+        for (int i = 0; i < kLanguageCount; ++i)
+        {
+            if (i == base || !(active & (1u << i))) continue;
+            if (counts[i] || counts[base])
+                totals[i] += word.weight * std::clamp(static_cast<float>(std::log(shares[i] / shares[base])),
+                    -settings.maxWordEvidence, settings.maxWordEvidence);
+            if (!counts[i]) continue;
+            double runnerUp = 0;
+            for (int j = 0; j < kLanguageCount; ++j)
+                if (i != j) runnerUp = (std::max)(runnerUp, shares[j]);
+            float lead = static_cast<float>(std::log(shares[i] / runnerUp));
+            if (lead >= settings.clearWordEvidence) ++votes[i];
+            // A strong word at the start still counts when the user types
+            // an ambiguous second word, e.g. "Buongiorno a".
+            strongFirst[i] |= words.size() <= 2 && word.word.size() >= 3 &&
+                counts[i] >= 1000 && lead >= 3.5f;
+        }
+    }
+
     Language detected = selected;
     float best = settings.selectedBias;
-    for (int c = 0; c < candidateCount; ++c)
+    for (int i = 0; i < kLanguageCount; ++i)
     {
-        Language language = candidates[c];
-        float evidence = 0.0f;
-        int clear = 0;
-        for (const CountedWord &counted : words)
+        if (i == base || !(active & (1u << i))) continue;
+        auto language = static_cast<Language>(i);
+        int needed = settings.wordsToSwitch;
+        if ((selected == Language::Italian || language == Language::Italian) && needed == 3)
+            needed = strongFirst[i] ? 1 : 2;
+        if (totals[i] > best && votes[i] >= needed)
         {
-            evidence += counted.weight * PairEvidence(language, selected, counted.word);
-            bool clearly = true;
-            for (int other = 0; other < kLanguageCount && clearly; ++other)
-            {
-                if (other != static_cast<int>(language) && takesPart(other))
-                    clearly = PairEvidence(language, static_cast<Language>(other), counted.word) >= settings.clearWordEvidence;
-            }
-            if (clearly)
-                ++clear;
-        }
-        if (evidence > best && clear >= settings.wordsToSwitch)
-        {
-            best = evidence;
+            best = totals[i];
             detected = language;
         }
     }

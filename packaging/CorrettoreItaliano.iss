@@ -7,7 +7,7 @@
 [Setup]
 AppId={{F26B229F-268D-4D13-8F6B-113BB912852D}
 AppName=OpenCorrect (sperimentale)
-AppVersion=0.1.0
+AppVersion=2.0.0-preview
 AppPublisher=OpenCorrect
 DefaultDirName={autopf}\CorrettoreItaliano
 UsePreviousAppDir=no
@@ -18,7 +18,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist
-OutputBaseFilename=CorrettoreItaliano-Experimental-Setup
+OutputBaseFilename=OpenCorrect-2.0.0-preview-Setup
 UninstallDisplayName=OpenCorrect (sperimentale)
 WizardStyle=modern
 Compression=lzma2
@@ -33,7 +33,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Files]
 Source: "{#SourceDir}\PredictiveInputTIP.dll"; DestDir: "{app}"; Flags: ignoreversion regserver uninsrestartdelete
 Source: "{#SourceDir}\PredictiveInputTray.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete
-Source: "{#SourceDir}\dictionaries\*"; DestDir: "{app}\dictionaries"; Flags: ignoreversion recursesubdirs
+; Only versioned distribution data. Never copy a local training output or profile.
+Source: "..\resources\dictionaries\*"; Excludes: "it_IT_context.bin"; DestDir: "{app}\dictionaries"; Flags: ignoreversion
+Source: "..\resources\dictionaries\it_IT_context.bin"; DestDir: "{app}\dictionaries"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 

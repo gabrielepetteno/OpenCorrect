@@ -9,6 +9,7 @@
 #include "tray_languages.h"
 #include "../common/learned_words_file.h"
 #include "../common/product.h"
+#include "../common/typing_memory.h"
 #include "../prediction/text_shortcuts.h"
 
 #include <windows.h>
@@ -74,6 +75,7 @@ namespace
         kIdShortcutAdd,
         kIdShortcutRemove,
         kIdShortcutRestore,
+        kIdAdaptive = 180, kIdResetMemory,
         kIdSwatchBase = 200,
         kIdKeyFieldBase = 300,
         kIdWrittenBase = 400,
@@ -180,7 +182,8 @@ namespace
         HWND sub;
         HWND control;
     };
-    Row g_rowMobile, g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
+    HWND g_resetMemory = nullptr;
+    Row g_rowAdaptive, g_rowMobile, g_rowEnabled, g_rowAutoStart, g_rowShowPopup, g_rowAutoDetect, g_rowLanguage, g_rowStrong, g_rowCheckUpdates,
         g_rowDiagnostics, g_rowShortcuts;
 
     // The Keys page: a field per key (KeyFieldProc), the first one Space's,
@@ -230,7 +233,7 @@ namespace
     {
         switch (page)
         {
-        case kGeneral: return Pick(L"General", L"Allgemein");
+        case kGeneral: return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN ? L"Generale" : Pick(L"General", L"Allgemein");
         case kLanguage: return Pick(L"Language", L"Sprache");
         case kAppearance: return L"Barra suggerimenti";
         case kKeys: return Pick(L"Keys", L"Tasten");
@@ -394,7 +397,12 @@ namespace
                 L"Die drei W\x00F6rter \x00FC" L"ber dem Cursor. Ohne Leiste korrigiert die Leertaste trotzdem."));
         g_rowMobile = MakeRow(kGeneral, kIdMobile, L"Completa con Spazio",
             L"Italiano: accetta il suggerimento centrale. Esc annulla.");
-        g_guide = Button(kGeneral, kIdGuide, Pick(L"Open the quick guide", L"Kurzanleitung \x00F6" L"ffnen"));
+        bool italianUi = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN;
+        g_rowAdaptive = MakeRow(kGeneral, kIdAdaptive, italianUi ? L"Memoria personale" : L"Personal memory",
+            italianUi ? L"Ricorda su questo PC le correzioni annullate con Esc, le scelte e la punteggiatura in italiano."
+                : L"Remember Italian corrections undone with Esc, choices and punctuation on this PC.");
+        g_resetMemory = Button(kGeneral, kIdResetMemory, italianUi ? L"Azzera memoria personale" : L"Reset personal memory");
+        g_guide = Button(kGeneral, kIdGuide, italianUi ? L"Guida rapida" : Pick(L"Open the quick guide", L"Kurzanleitung \x00F6" L"ffnen"));
 
         // Language: the languages written, then detection and the one to start with.
         g_writtenLabel = Label(kLanguage, Pick(L"I write in", L"Ich schreibe auf"));
@@ -569,7 +577,9 @@ namespace
         PlaceRow(g_rowAutoStart, top + kRowHeight);
         PlaceRow(g_rowShowPopup, top + 2 * kRowHeight);
         PlaceRow(g_rowMobile, top + 3 * kRowHeight);
-        Place(g_guide, kContentLeft, top + 4 * kRowHeight + 20, 200, 32);
+        PlaceRow(g_rowAdaptive, top + 4 * kRowHeight);
+        Place(g_guide, kContentLeft, top + 5 * kRowHeight + 20, 200, 32);
+        Place(g_resetMemory, kContentLeft + 220, top + 5 * kRowHeight + 20, 235, 32);
 
         Place(g_writtenLabel, kContentLeft, top + 8, kContentWidth, 20);
         for (int i = 0; i < LanguageState::kLanguageCount; ++i)
@@ -933,6 +943,7 @@ namespace
         SetToggle(g_rowEnabled.control, LanguageState::IsEnabledSetting());
         SetToggle(g_rowAutoStart.control, LanguageState::IsAutoStartEnabled());
         SetToggle(g_rowMobile.control, LanguageState::MobileCompletion());
+        SetToggle(g_rowAdaptive.control, TypingMemory::Enabled());
         SetToggle(g_rowShowPopup.control, LanguageState::IsShowPopupSetting());
         SetToggle(g_rowShortcuts.control, LanguageState::IsShortcutsSetting());
 
@@ -1419,6 +1430,20 @@ namespace
             LanguageState::WriteMobileCompletion(!LanguageState::MobileCompletion());
             SetToggle(g_rowMobile.control, LanguageState::MobileCompletion());
             break;
+        case kIdAdaptive:
+        case kIdResetMemory:
+        {
+            bool reset = id == kIdResetMemory;
+            bool italianUi = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN;
+            if (reset && MessageBoxW(g_window, italianUi ? L"Azzerare le preferenze di scrittura? Il dizionario personale rimane invariato."
+                : L"Clear typing preferences? Your personal dictionary will be preserved.",
+                L"OpenCorrect", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) break;
+            bool enabled = TypingMemory::Enabled();
+            if (!TypingMemory::Configure(reset ? enabled : !enabled, reset))
+                MessageBoxW(g_window, L"Impossibile aggiornare la memoria personale.", L"OpenCorrect", MB_OK | MB_ICONWARNING);
+            SetToggle(g_rowAdaptive.control, TypingMemory::Enabled());
+            break;
+        }
         case kIdGuide: Send(kMenuIdGuide); break;
         case kIdAutoDetect: Send(kMenuIdAutoDetect); break;
         case kIdLanguage:
@@ -1768,7 +1793,8 @@ namespace SettingsWindow
             x = info.rcMonitor.left - width - 100;
             y = info.rcMonitor.top;
         }
-        std::wstring title = std::wstring(Product::kDisplayName) + L" " + Pick(L"settings", L"Einstellungen");
+        std::wstring title = std::wstring(Product::kDisplayName) + L" 2.0 Preview - " +
+            (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN ? L"Impostazioni" : Pick(L"settings", L"Einstellungen"));
         g_window = CreateWindowExW(WS_EX_CONTROLPARENT, L"CorrettoreItalianoSettings", title.c_str(), style, x, y, width, height,
             nullptr, nullptr, instance, nullptr);
         if (g_window == nullptr)

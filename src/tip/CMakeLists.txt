@@ -13,6 +13,7 @@ add_library(PredictiveInputTIP SHARED
     brake.h
     guids.h
     PredictiveInputTIP.def
+    ../common/typing_memory.cpp
     ../common/product.h
     ../common/logging.h
     ../common/logging.cpp

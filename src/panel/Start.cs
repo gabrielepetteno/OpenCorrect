@@ -110,7 +110,7 @@ class Start : Window
     {
         LoadStyle(); SourceInitialized += (_, _) => Caption();
         Activated += (_, _) => { if (whitePreview) return; var old = (theme, tint, size, alpha, strong); LoadStyle(); if (page == 0 || old != (theme, tint, size, alpha, strong)) Draw(); };
-        Title = whitePreview ? "OpenCorrect — Anteprima bianca" : "OpenCorrect — Impostazioni barra"; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Title = whitePreview ? "OpenCorrect 2.0 — Anteprima locale" : "OpenCorrect — Impostazioni barra"; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         root.Width = 944; root.Height = 658; Content = new Viewbox { Child = root, StretchDirection = StretchDirection.DownOnly };
         var work = SystemParameters.WorkArea; Width = Math.Min(970, work.Width); Height = Math.Min(710, work.Height); MinWidth = Math.Min(720, Width); MinHeight = Math.Min(510, Height);
@@ -225,20 +225,12 @@ class Start : Window
         var text = editor.Text[..editor.CaretIndex]; current = new[] { "", "", "", "0" };
         if (enabled && editor.SelectionLength == 0 && text.Length > 0)
         {
-            current = Engine.Suggest(text, codes[lang]);
-            if (current[3] == "2" && !after) current = new[] { "", "", "", "0" };
-            else if (current[3] != "2")
+            current = Engine.Suggest(text, codes[lang], visible && mobile, visible && after);
+            if (current[3] != "2")
             {
                 var word = current[0];
-                if (lang == 0 && word.Length >= 4 && "giornata".StartsWith(word, StringComparison.OrdinalIgnoreCase) && word.Length < 8)
-                {
-                    var prior = text[..^word.Length].TrimEnd().Split(' ').Last().ToLowerInvariant();
-                    if (new[] { "splendida", "bellissima", "lunga", "bella", "pessima", "brutta", "fantastica", "magnifica", "meravigliosa", "ottima", "nuova" }.Contains(prior))
-                        current = new[] { word, "giornata", "giorno", "1" };
-                }
-                if (shortcuts.TryGetValue(word, out var expansion)) current = new[] { word, expansion, "", "1" };
+                if (shortcuts.TryGetValue(word, out var expansion)) current = new[] { word, expansion, "", "1", "3" };
                 if (words.Contains(word, StringComparer.OrdinalIgnoreCase)) current = new[] { word, "", "", "0" };
-                if (!mobile && current[1].StartsWith(word, StringComparison.OrdinalIgnoreCase)) current[3] = "0";
             }
         }
         if (visible && current.Take(3).Any(v => v.Length > 0)) Render(bar, current, true);
@@ -255,21 +247,28 @@ class Start : Window
     }
     void HandleKey(object sender, KeyEventArgs e)
     {
+        bool afterAcceptance = changed != null && undo != null && changed == editor.Text &&
+            editor.CaretIndex == undoPos + changed.Length - undo.Length;
         if (e.Key != Key.Escape) changed = null;
+        if (!enabled || editor.SelectionLength > 0 || Keyboard.Modifiers != ModifierKeys.None) return;
         if (e.Key == Key.Escape)
         {
-            if (changed == editor.Text && undo != null) { editor.Text = undo; editor.CaretIndex = undoPos; }
+            if (afterAcceptance && undo != null) { editor.Text = undo; editor.CaretIndex = undoPos; }
             else { bar.Children.Clear(); current = new[] { "", "", "", "0" }; }
             changed = null; e.Handled = true; return;
         }
         if (e.Key == Key.Space && current[3] == "1") { Accept(1); e.Handled = true; return; }
-        if (e.Key == Key.Tab && current[1].Length > 0) { Accept(1); e.Handled = true; return; }
+        if (e.Key == Key.Tab && visible && current[1].Length > 0) { Accept(1); e.Handled = true; return; }
         if ((e.Key == Key.OemPeriod || e.Key == Key.OemComma) && Keyboard.Modifiers == ModifierKeys.None)
         {
             var mark = e.Key == Key.OemPeriod ? "." : ",";
-            if (current[3] == "1") { Accept(1, mark); e.Handled = true; return; }
+            int mask = mark == "." ? 1 : 2;
+            if (current[3] == "1" && (int.Parse(current[4]) & mask) != 0)
+            {
+                Accept(1, mark); e.Handled = true; return;
+            }
             int pos = editor.CaretIndex;
-            if (pos > 0 && editor.SelectionLength == 0 && editor.Text[pos - 1] == ' ' && Keyboard.Modifiers == ModifierKeys.None)
+            if (afterAcceptance && pos > 0 && editor.Text[pos - 1] == ' ')
             {
                 editor.Text = editor.Text.Remove(pos - 1, 1).Insert(pos - 1, mark); editor.CaretIndex = pos; e.Handled = true;
             }
@@ -372,7 +371,7 @@ class Start : Window
             }
             page = 0; Draw(); UpdateLayout();
             var startupButton = panel.Children.OfType<Button>().SingleOrDefault(b => AutomationProperties.GetName(b) == "Avvia con Windows");
-            if (startupButton == null) throw new Exception("Interruttore avvio mancante");
+            if ((startupButton == null) != whitePreview) throw new Exception("Interruttore avvio mancante");
             if (Environment.GetCommandLineArgs().Contains("--check-startup"))
             {
                 foreach (bool wanted in new[] { true, false, true })
@@ -382,7 +381,7 @@ class Start : Window
                 }
                 File.WriteAllText("avvio-test.txt", "OK: attivo, disattivo, attivo. " + RunValue());
             }
-            Engine.Check(); if (WindowStyle == WindowStyle.None || !IsEnabled || ResizeMode != ResizeMode.CanResize) throw new Exception("Controlli finestra"); if (theme + 3 * alpha + 9 * size != (int)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\CorrettoreItaliano", "BarStyle", 12)) throw new Exception("Stile iniziale errato");
+            Engine.Check(); if (WindowStyle == WindowStyle.None || !IsEnabled || ResizeMode != ResizeMode.CanResize) throw new Exception("Controlli finestra"); if (!whitePreview && theme + 3 * alpha + 9 * size != (int)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\CorrettoreItaliano", "BarStyle", 12)) throw new Exception("Stile iniziale errato");
             if (editor.Text.EndsWith("giorn") && current[1] != "giornata") throw new Exception("Concordanza di genere");
             for (int i = 0; i < 7; i++) { page = i; Draw(); UpdateLayout(); }
             page = 2; foreach (var n in new[] { 2, 1, 3 })
@@ -397,7 +396,33 @@ class Start : Window
             if (editor.Text != "buona giornata ") throw new Exception("Parola successiva");
             editor.Text = "voglio anch"; editor.CaretIndex = editor.Text.Length; Accept(1);
             if (editor.Text != "voglio anche ") throw new Exception("Completamento");
-            File.WriteAllText("esito.txt", "OK: 7 pagine, 3 temi, completamento e parola successiva");
+            bool SendKey(Key key)
+            {
+                var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(editor), 0, key);
+                e.RoutedEvent = Keyboard.PreviewKeyDownEvent;
+                HandleKey(editor, e);
+                return e.Handled;
+            }
+            if (!SendKey(Key.Escape) || editor.Text != "voglio anch") throw new Exception("Ripristino con Esc");
+            if (!SendKey(Key.Space) || editor.Text != "voglio anche ") throw new Exception("Spazio");
+            if (!SendKey(Key.OemPeriod) || editor.Text != "voglio anche.") throw new Exception("Punto dopo Spazio");
+            editor.Text = "voglio anch"; editor.CaretIndex = editor.Text.Length;
+            if (SendKey(Key.OemComma)) throw new Exception("Virgola su prefisso mobile");
+            if (!SendKey(Key.Space) || SendKey(Key.Back) || editor.Text != "voglio anche ")
+                throw new Exception("Backspace deve restare al campo di testo");
+            editor.Select(0, 3);
+            if (SendKey(Key.Space)) throw new Exception("Selezione");
+            visible = false;
+            editor.Text = "voglio anch"; editor.CaretIndex = editor.Text.Length;
+            if (current[3] == "1") throw new Exception("Completamento attivo con barra nascosta");
+            visible = true;
+            mobile = false; Refresh();
+            if (current[3] == "1") throw new Exception("Completamento disattivato");
+            mobile = true; Refresh();
+            if (current.Length < 5 || current[4] != "0") throw new Exception("Punteggiatura su prefisso mobile");
+            editor.Text = "scrivo perche"; editor.CaretIndex = editor.Text.Length;
+            if (current[1] != "perché" || current[4] != "3") throw new Exception("Accento e punteggiatura");
+            File.WriteAllText("esito.txt", "OK: 7 pagine, 3 temi, completamento, parola successiva, barra nascosta, accenti, punteggiatura, Esc, Spazio, Backspace e selezione");
         }
         catch (Exception e) { Environment.ExitCode = 1; File.WriteAllText("esito.txt", e.ToString()); }
         Close();

@@ -390,11 +390,14 @@ std::vector<std::wstring> SuggestionEngine::NextItalian(std::wstring_view before
 {
     if (!_knownWords || before.size()<2 || before.back()!=L' ') return {};
     before.remove_suffix(1);
-    if (before.back()==L'.' || before.back()==L'!' || before.back()==L'?') return {L"Grazie",L"Ti",L"Se"};
-    if (before.back()==L',') return {L"ma",L"ti",L"grazie"};
     auto pos = before.find_last_of(L" \t\r\n");
-    auto w = ToLower(std::wstring(before.substr(pos==before.npos ? 0 : pos+1)));
-    if (w.empty() || w.find_first_of(L"@:/0123456789") != w.npos) return {};
+    auto w = ToLower(std::wstring(before.substr(pos == before.npos ? 0 : pos + 1)));
+    if (w.empty() || w.find_first_of(L"@:/\\_0123456789") != w.npos) return {};
+    if (w.back() == L'.' || w.back() == L'!' || w.back() == L'?') return {L"Grazie",L"Ti",L"Se"};
+    if (w.back() == L',') return {L"ma",L"ti",L"grazie"};
+    auto prior = pos == before.npos ? std::wstring_view{} : before.substr(0, pos);
+    auto first = ToLower(std::wstring(prior.substr(FindWordStart(prior))));
+    if (first == L"resto" && w == L"a") return {L"disposizione", L"casa", L"lavorare"};
     static const std::unordered_map<std::wstring, std::vector<std::wstring>> choices = {
         {L"buona",{L"giornata",L"serata",L"fortuna"}},
         {L"buon",{L"lavoro",L"viaggio",L"compleanno"}},
@@ -452,8 +455,50 @@ std::vector<std::wstring> SuggestionEngine::NextItalian(std::wstring_view before
         {L"con",{L"il",L"la",L"te"}},
         {L"e",{L"poi",L"anche",L"non"}},
     };
+    // Keep the familiar greeting choices stable. Else prefer the corpus
+    // order and fall back to hand-written suggestions if unavailable.
+    if (w != L"buona" && w != L"buon" && w != L"buone" && w != L"grazie" &&
+        w != L"ciao" && w != L"buongiorno" && w != L"cordiali")
+    {
+        auto ranked = _context.Lookup(_predictor.GetDictionary(), first, w);
+        if (!ranked.empty()) return ranked;
+    }
     auto found = choices.find(w);
     return found == choices.end() ? std::vector<std::wstring>{} : found->second;
+}
+
+bool SuggestionEngine::IsItalianForm(const std::wstring &lowerWord) const
+{
+    if (!_knownWords || _contractions.Lookup(lowerWord)) return false;
+    bool isKnownWord = _knownWords->CountOf(lowerWord) > 0;
+    if (!isKnownWord && lowerWord.size() >= 5 && lowerWord.ends_with(L"o"))
+    {
+        // A regular first-person singular may be absent from the source word
+        // list even though its infinitive is known ("immobilizzo").
+        std::wstring stem = lowerWord.substr(0, lowerWord.size() - 1);
+        isKnownWord = _knownWords->CountOf(stem + L"are") > 0 || _knownWords->CountOf(stem + L"ere") > 0 ||
+            _knownWords->CountOf(stem + L"ire") > 0;
+    }
+    if (!isKnownWord)
+    {
+        // An attached pronoun often creates a valid form absent from a word
+        // list ("riscrivilo", "capirvi"). Protect it when the stem, or the
+        // infinitive with its final e restored, is a known Italian form.
+        for (std::wstring_view suffix : { L"gli", L"mi", L"ti", L"ci", L"vi", L"si", L"lo", L"la", L"li", L"le", L"ne" })
+        {
+            if (!lowerWord.ends_with(suffix) || lowerWord.size() < suffix.size() + 4)
+                continue;
+            std::wstring stem = lowerWord.substr(0, lowerWord.size() - suffix.size());
+            if (_knownWords->CountOf(stem) > 0 ||
+                ((stem.ends_with(L"ar") || stem.ends_with(L"er") || stem.ends_with(L"ir")) &&
+                    _knownWords->CountOf(stem + L"e") > 0))
+            {
+                isKnownWord = true;
+                break;
+            }
+        }
+    }
+    return isKnownWord;
 }
 
 // Bounded, per-engine counters for dictionary words. Never persist these counts.
@@ -534,6 +579,8 @@ bool SuggestionEngine::Load(const std::wstring &directory, const std::wstring &l
     SetShortcuts(_shortcutsOn, UserShortcuts());
     _counts = WordCounts::Shared(directory + language + L"_counts.bin");
     _knownWords = language == L"it_IT" ? WordCounts::Shared(directory + L"it_IT_known_counts.bin") : nullptr;
+    if (_knownWords) _context.Load(directory + L"it_IT_context.bin", _predictor.GetDictionary());
+    else _context = {};
     _buildsCompounds = language == L"de_DE";
     // German text borrows English words, and English ones with German
     // endings ("switchen"): the English counts tell those from typos
@@ -1028,6 +1075,19 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
         result.word.clear();
         return result;
     }
+    // Never extend a fragment of a path, handle, identifier or URL. Check
+    // the entire non-space token, including separators before a hyphen.
+    if (_knownWords && result.wordStart)
+    {
+        auto left = textBeforeCaret.substr(0, result.wordStart);
+        auto boundary = left.find_last_of(L" \t\r\n\u00a0");
+        auto token = left.substr(boundary == left.npos ? 0 : boundary + 1);
+        if (token.find_first_of(L"@#_\\/") != token.npos)
+        {
+            result.word.clear();
+            return result;
+        }
+    }
     bool atSentenceStart = IsSentenceStart(textBeforeCaret, result.wordStart, atDocumentStart);
 
     // The dictionaries and contraction lists spell apostrophes plainly, so
@@ -1149,34 +1209,7 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
     // Below, both mean: a word the list doesn't have that's left alone.
     // Italian inflections absent from the frequency-ranked list are still
     // valid words. Curated explicit corrections retain priority.
-    bool isKnownWord = _knownWords && _knownWords->CountOf(lowerWord) > 0 && !_contractions.Lookup(lowerWord);
-    if (_knownWords && !isKnownWord && lowerWord.size() >= 5 && lowerWord.ends_with(L"o") && !_contractions.Lookup(lowerWord))
-    {
-        // A regular first-person singular may be absent from the source word
-        // list even though its infinitive is known ("immobilizzo").
-        std::wstring stem = lowerWord.substr(0, lowerWord.size() - 1);
-        isKnownWord = _knownWords->CountOf(stem + L"are") > 0 || _knownWords->CountOf(stem + L"ere") > 0 ||
-            _knownWords->CountOf(stem + L"ire") > 0;
-    }
-    if (_knownWords && !isKnownWord && !_contractions.Lookup(lowerWord))
-    {
-        // An attached pronoun often creates a valid form absent from a word
-        // list ("riscrivilo", "capirvi"). Protect it when the stem, or the
-        // infinitive with its final e restored, is a known Italian form.
-        for (std::wstring_view suffix : { L"gli", L"mi", L"ti", L"ci", L"vi", L"si", L"lo", L"la", L"li", L"le", L"ne" })
-        {
-            if (!lowerWord.ends_with(suffix) || lowerWord.size() < suffix.size() + 4)
-                continue;
-            std::wstring stem = lowerWord.substr(0, lowerWord.size() - suffix.size());
-            if (_knownWords->CountOf(stem) > 0 ||
-                ((stem.ends_with(L"ar") || stem.ends_with(L"er") || stem.ends_with(L"ir")) &&
-                    _knownWords->CountOf(stem + L"e") > 0))
-            {
-                isKnownWord = true;
-                break;
-            }
-        }
-    }
+    bool isKnownWord = IsItalianForm(lowerWord);
     bool isExtraWord = isLearned || isAbbreviation || nameGenitive || isKnownWord;
     bool isExtraAsTyped = isLearnedAsTyped || isAbbreviation || nameGenitive || isKnownWord;
 
@@ -1482,6 +1515,9 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
         while (!before.empty() && before.back() == L' ') before.remove_suffix(1);
         auto prev = ToLower(std::wstring(before.substr(FindWordStart(before))));
         static constexpr std::wstring_view pairs[] = {
+            L"splendida giornata", L"bellissima giornata", L"lunga giornata", L"bella giornata",
+            L"pessima giornata", L"brutta giornata", L"fantastica giornata", L"magnifica giornata",
+            L"meravigliosa giornata", L"ottima giornata", L"nuova giornata",
             L"buona giornata", L"buona serata", L"buon lavoro", L"buon viaggio", L"buone feste",
             L"una risposta", L"la risposta", L"una chiamata", L"una riunione", L"un appuntamento",
             L"in programma", L"in allegato", L"in attesa", L"in ritardo", L"in anticipo",
@@ -1722,6 +1758,28 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
         right = Capitalize(sStem) + L"'s";
     }
 
+    // Weak corrections to unfamiliar Italian names and productive
+    // diminutives remain clickable. Keep high-confidence keyboard slips.
+    if (_knownWords && wordCorrection && !nameWins && middleIsActive && lowerWord.size() >= 6)
+    {
+        bool singleInsertionOrDeletion = wordCorrection->edits == 1 && word.size() != middle.size();
+        bool uncertainName = capitalMidSentence && !singleInsertionOrDeletion && wordCorrection->confidence < 0.90f &&
+            dictionary.FrequencyOf(ToLower(middle)) < kCommonWordFrequencyThreshold;
+        bool diminutive = false;
+        if (wordCorrection->edits >= 2 && lowerWord.size() >= 8 &&
+            lowerWord.substr(lowerWord.size() - 3, 2) == L"in" &&
+            std::wstring_view(L"oaie").find(lowerWord.back()) != std::wstring_view::npos)
+        {
+            auto base = lowerWord.substr(0, lowerWord.size() - 3) + lowerWord.back();
+            diminutive = dictionary.Contains(base) && _knownWords->CountOf(base) > 0;
+        }
+        if (uncertainName || diminutive)
+        {
+            middleIsActive = false;
+            why = uncertainName ? L"possible proper name" : L"possible diminutive";
+        }
+    }
+
     // Shouting (allCapitals, above): everything on offer is too - "JEZT" ->
     // "JETZT", and the right word in capitals isn't "fixed" to "jetzt".
     if (allCapitals)
@@ -1752,7 +1810,7 @@ Suggestions SuggestionEngine::Suggest(std::wstring_view textBeforeCaret, bool at
     result.learnIfKept = middleIsActive && !result.mobileOnly;
 
     // Sentence-start capitalization, shown proactively like every other
-    // correction (Space applies it, an immediate Backspace undoes it). A
+    // correction (Space applies it, an immediate Esc undoes it). A
     // live correction just gets its
     // first letter capitalized ("teh" -> "The"). Otherwise - nothing on
     // offer, or only a passive completion of an already-complete word

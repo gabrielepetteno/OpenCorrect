@@ -10,6 +10,7 @@
 //
 // Exit code: the number of failures, 0 if everything passed.
 #include "../src/common/highlight_colors.h"
+#include "../src/common/typing_memory.h"
 #include "../src/prediction/casing.h"
 #include "../src/prediction/language_detector.h"
 #include "../src/prediction/suggestion_engine.h"
@@ -32,6 +33,7 @@
 #include <psapi.h>
 #include <sddl.h>
 #include <shellapi.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -618,11 +620,11 @@ namespace
                     detector.Detect(pasted, Language::German, &none, true) == Language::German);
                 Check(L"detect: the same text counted whole -> English (what it was)",
                     detector.Detect(pasted, Language::German) == Language::English);
-                TypedWords english;
+                TypedWords englishHistory;
                 for (const wchar_t *w : { L"please", L"check", L"the", L"build", L"output" })
-                    english.Add(w);
+                    englishHistory.Add(w);
                 Check(L"detect: the same words typed -> English",
-                    detector.Detect(L"Please check the build output", Language::German, &english, true) == Language::English);
+                    detector.Detect(L"Please check the build output", Language::German, &englishHistory, true) == Language::English);
                 Check(L"detect: a pasted word at the caret says nothing",
                     detector.Detect(L"hello", Language::German, &none, false) == Language::German);
                 TypedWords ring;
@@ -788,6 +790,41 @@ namespace
 
 namespace
 {
+    // Score every adjacent pair of words, including contexts where no
+    // suggestion was made. Only aggregate counts and warm timings leave here.
+    int NextAudit(SuggestionEngine &engine, const std::wstring &path)
+    {
+        std::ifstream file(path, std::ios::binary);
+        int trials = 0, shown = 0, first = 0, topThree = 0;
+        std::vector<double> times;
+        std::string raw;
+        while (std::getline(file, raw))
+        {
+            auto line = Utf8ToWide(raw);
+            for (size_t i = 1; i + 1 < line.size(); ++i)
+            {
+                if (line[i] != L' ' || !std::iswalpha(line[i-1]) || !std::iswalpha(line[i+1])) continue;
+                size_t end = i + 1;
+                while (end < line.size() && (std::iswalpha(line[end]) || line[end] == L'\'' || line[end] == 0x2019)) ++end;
+                auto target = line.substr(i + 1, end - i - 1);
+                for (auto &c : target) c = Casing::Lower(c);
+                auto start = std::chrono::steady_clock::now();
+                auto next = engine.NextItalian(std::wstring_view(line).substr(0, i + 1));
+                times.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count());
+                ++trials;
+                if (next.size() != 3) continue;
+                ++shown;
+                if (next.front() == target) ++first;
+                if (std::find(next.begin(), next.end(), target) != next.end()) ++topThree;
+            }
+        }
+        if (!trials) return 1;
+        std::sort(times.begin(), times.end());
+        wprintf(L"next: trials=%d shown=%d first=%d top3=%d p95=%.2f us p99=%.2f us\n",
+            trials, shown, first, topThree, times[times.size()*95/100], times[times.size()*99/100]);
+        return 0;
+    }
+
     // prediction_tests.exe --detect <en|de|es> <text file> <en|de|es> [contextWords
     // maxWordEvidence selectedBias [wordsToSwitch]]: automatic language detection on
     // correctly written sentences of a known language (the first argument),
@@ -828,6 +865,9 @@ namespace
         }
         int right[3] = {}, total[3] = {};
         int detectedAs[LanguageDetector::kLanguageCount] = {};
+        allowed |= LanguageDetector::Bit(selected);
+        bool track = Env(L"PI_DETECT_TYPED").has_value();
+        bool mobile = Env(L"PI_DETECT_MOBILE").has_value();
         int changedDetected = 0, changedSelected = 0, words = 0;
         std::string rawLine;
         while (std::getline(file, rawLine))
@@ -835,6 +875,7 @@ namespace
             if (!rawLine.empty() && rawLine.back() == '\r')
                 rawLine.pop_back();
             std::wstring line = Utf8ToWide(rawLine);
+            TypedWords history;
             int position = 0;
             for (size_t i = 0; i < line.size();)
             {
@@ -855,7 +896,7 @@ namespace
                 if (hasDigit)
                     continue;
                 std::wstring typed = line.substr(0, end);
-                Language detected = detector.Detect(typed, selected, nullptr, true, allowed);
+                Language detected = detector.Detect(typed, selected, track ? &history : nullptr, true, allowed);
                 int bucket = (std::min)(position, 2);
                 ++total[bucket];
                 right[bucket] += detected == truth ? 1 : 0;
@@ -863,7 +904,9 @@ namespace
                 ++position;
                 ++words;
 
-                Suggestions withDetection = engines[static_cast<int>(detected)]->Suggest(typed, true);
+                Suggestions withDetection = engines[static_cast<int>(detected)]->Suggest(typed, true, mobile && detected == Language::Italian);
+                detector.ProtectOtherLanguages(withDetection, detected, allowed, *engines[3]);
+                if (track) history.Add(withDetection.word);
                 Suggestions withSelected = engines[static_cast<int>(selected)]->Suggest(typed, true);
                 changedDetected += withDetection.middleIsActive && withDetection.middle != withDetection.word ? 1 : 0;
                 changedSelected += withSelected.middleIsActive && withSelected.middle != withSelected.word ? 1 : 0;
@@ -874,7 +917,7 @@ namespace
             percent(right[0], total[0]), percent(right[1], total[1]), percent(right[2], total[2]),
             percent(right[0] + right[1] + right[2], words), words);
         wprintf(L"detected as: English %d, German %d, Spanish %d, Italian %d\n", detectedAs[0], detectedAs[1], detectedAs[2], detectedAs[3]);
-        wprintf(L"false corrections: %d with detection, %d with the tray's language alone\n", changedDetected, changedSelected);
+        wprintf(L"changed tokens: %d with detection, %d with the tray's language alone\n", changedDetected, changedSelected);
         return 0;
     }
 
@@ -1604,6 +1647,9 @@ int wmain(int argc, wchar_t **argv)
             : language == L"it" ? LanguageDetector::Language::Italian : LanguageDetector::Language::English;
     };
 
+    if (argc == 4 && std::wstring(argv[1]) == L"--next" && std::wstring(argv[2]) == L"it")
+        return NextAudit(italian, argv[3]);
+
     if (argc == 4 && std::wstring(argv[1]) == L"--suggest")
     {
         std::wstring language = argv[2];
@@ -1677,6 +1723,112 @@ int wmain(int argc, wchar_t **argv)
         auto passiveAnch = italian.Suggest(L"voglio anch", true);
         Check(L"legacy anch visible but not accepted", passiveAnch.middle == L"anche" &&
             AfterSpace(L"voglio anch", passiveAnch) == L"voglio anch ");
+        using Lang = LanguageDetector::Language;
+        LanguageDetector multilingual(english.GetPredictor().GetDictionary(), german.GetPredictor().GetDictionary());
+        multilingual.SetDictionary(Lang::Spanish, &spanish.GetPredictor().GetDictionary());
+        multilingual.SetDictionary(Lang::Italian, &italian.GetPredictor().GetDictionary());
+        constexpr auto all = LanguageDetector::kAllLanguages;
+        TypedWords history;
+        history.Add(L"Voglio");
+        Check(L"two clear Italian words in typed context",
+            multilingual.Detect(L"Voglio scrivere", Lang::English, &history, true, all) == Lang::Italian);
+        Check(L"excluded Italian never takes part",
+            multilingual.Detect(L"Voglio scrivere", Lang::English, nullptr, true, all & ~LanguageDetector::Bit(Lang::Italian)) != Lang::Italian);
+        history.Clear();
+        Check(L"pasted Italian is not evidence",
+            multilingual.Detect(L"Voglio scrivere", Lang::English, &history, false, all) == Lang::English);
+        Check(L"one unmistakable Italian greeting",
+            multilingual.Detect(L"Buongiorno", Lang::English, &history, true, all) == Lang::Italian);
+        Check(L"one short ambiguous word keeps selected language",
+            multilingual.Detect(L"no", Lang::English, &history, true, all) == Lang::English);
+        auto protect = [&](Suggestions s, Lang lang, unsigned languages)
+        {
+            multilingual.ProtectOtherLanguages(s, lang, languages, italian);
+            return s;
+        };
+        auto clean = english.Suggest(L"1 domani", true);
+        Check(L"an enabled Italian word is never replaced with domain",
+            !protect(clean, Lang::English, all).middleIsActive);
+        Check(L"English alone still corrects a transposition",
+            protect(clean, Lang::English, LanguageDetector::Bit(Lang::English)).middleIsActive);
+        Check(L"multilingual mode retains explicit Italian accents",
+            protect(italian.Suggest(L"1 perche", true), Lang::Italian, all).middleIsActive);
+        Check(L"multilingual mode retains mobile completion",
+            protect(italian.Suggest(L"1 anch", true, true), Lang::Italian, all).middleIsActive);
+        Check(L"gender context comes from engine",
+            italian.Suggest(L"Oggi \u00e8 una splendida giorn", true, true).middle == L"giornata");
+        Check(L"no suggestions following email punctuation", italian.NextItalian(L"nome@example.it. ").empty());
+        auto reply = italian.NextItalian(L"Resto a ");
+        Check(L"two words select the next word", reply.size() == 3 && reply.front() == L"disposizione");
+        auto typo = italian.GetAutocorrector().Suggest(L"messagigo");
+        Check(L"transpose preserves the best candidate", typo && typo->text == L"messaggio");
+        Check(L"prune weak long-word candidates before edit distance",
+            italian.GetAutocorrector().LastStats().computed < 3200);
+        const auto &dict = italian.GetPredictor().GetDictionary();
+        ItalianContext model;
+        auto id = [&](const wchar_t *word) { return static_cast<uint32_t>(dict.Find(word) + 1); };
+        std::vector<uint32_t> row{ id(L"ci"), id(L"vediamo"), id(L"presto"), id(L"oggi"), id(L"domani") };
+        Check(L"context: valid row", model.Assign(row, dict.WordCount()));
+        auto hit = model.Lookup(dict, L"ci", L"vediamo");
+        Check(L"context: exact trigram", hit.size() == 3 && hit.front() == L"presto");
+        Check(L"context: different beginning", model.Lookup(dict, L"non", L"vediamo").empty());
+        row[0] = 0;
+        Check(L"context: bigram fallback", model.Assign(row, dict.WordCount()) &&
+            model.Lookup(dict, L"non", L"vediamo").size() == 3);
+        row.back() = UINT32_MAX;
+        Check(L"context: invalid dictionary id", !model.Assign(row, dict.WordCount()) &&
+            model.Lookup(dict, L"ci", L"vediamo").empty());
+        row.back() = row[2];
+        Check(L"context: duplicate candidate", !model.Assign(row, dict.WordCount()));
+        row.pop_back();
+        Check(L"context: truncated data", !model.Assign(row, dict.WordCount()));
+        if (Env(L"OC_REQUIRE_CONTEXT"))
+        {
+            auto ranked = italian.NextItalian(L"Abbiamo ");
+            Check(L"optional Italian model loaded", ranked.size() == 3 && ranked.front() == L"bisogno");
+        }
+        history.Add(L"Buongiorno");
+        Check(L"retain language across a short ambiguous second word",
+            multilingual.Detect(L"Buongiorno a", Lang::English, &history, true, all) == Lang::Italian);
+        for (auto sample : { L"per Shishir", L"su Tatoeba", L"il librettino", L"nome_anch",
+                L"C:\\archivio\\anch", L"@anch", L"#anch", L"https://example.org/a-anch" })
+            Check(std::wstring(L"avoid automatic edits: ") + sample, !italian.Suggest(sample, true, true).middleIsActive);
+        Check(L"correct a capitalized transposition", italian.Suggest(L"Buongirono", true).middle == L"Buongiorno");
+        Check(L"protect names but fix doubled letters",
+            AfterSpace(L"1 Pariigi", italian.Suggest(L"1 Pariigi", true)) == L"1 Parigi ");
+        Check(L"protect names but fix a missing letter",
+            AfterSpace(L"1 Andemo", italian.Suggest(L"1 Andemo", true)) == L"1 Andremo ");
+        {
+            using namespace TypingMemory;
+            Profile personal;
+            const auto undo = Key(Kind::Undo, L"anch", L"anche");
+            Check(L"memory rejects structured tokens", !Key(Kind::Choice, L"example@test", L"bene") &&
+                !Key(Kind::Undo, L"123abc", L"abcd") && !Key(Kind::Mark, L"test", L"xyz"));
+            personal.Add(undo);
+            auto first = italian.Suggest(L"voglio anch", true, true);
+            personal.Protect(first);
+            Check(L"one undo keeps automatic behavior", first.middleIsActive);
+            personal.Add(undo);
+            personal.Protect(first);
+            Check(L"two undos keep the candidate clickable", !first.middleIsActive && !first.learnIfKept &&
+                first.middle == L"anche" && !SuggestionEngine::AppliesOnPunctuation(first, L','));
+            Check(L"undo is specific to its replacement", personal.Count(Key(Kind::Undo,L"anch",L"ancora")) == 0);
+            auto choices = italian.NextItalian(L"Buona ");
+            const auto chosen = Key(Kind::Choice,L"buona",L"serata");
+            personal.Add(chosen);
+            personal.Add(chosen);
+            personal.Rank(L"Buona ", choices);
+            Check(L"choice promoted in this context", choices.size() == 3 && choices.front() == L"serata");
+            for (int i=0; i<3; ++i) personal.Add(Key(Kind::Mark,L"buona",L"!"));
+            personal.Rank(L"buona ", choices);
+            Check(L"frequent punctuation is an option", choices.size() == 3 && choices.back() == L"!");
+            auto other = italian.NextItalian(L"buon ");
+            personal.Rank(L"buon ", other);
+            Check(L"other context unchanged", other.size() == 3 && other.front() == L"lavoro" && other.back() != L"!");
+            for (uint64_t i=1; i<=400; ++i) personal.Add(i << 4);
+            Check(L"preference table bounded", personal.Count(16) == 0 && personal.Count(400 << 4) == 1);
+            Check(L"private test registry, reopen, disable and reset", TestStorage());
+        }
         auto next = italian.NextItalian(L"Ti auguro una buona ");
         Check(L"next Italian after space", next.size() == 3 && next.front() == L"giornata");
         Check(L"next after punctuation", !italian.NextItalian(L"Ciao. ").empty());

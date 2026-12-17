@@ -16,6 +16,8 @@ add_library(PredictiveInputPrediction STATIC
     text_shortcuts.cpp
     word_counts.h
     word_counts.cpp
+    italian_context.h
+    italian_context.cpp
     language_detector.h
     language_detector.cpp
     autocorrect.h

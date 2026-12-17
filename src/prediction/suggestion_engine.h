@@ -3,6 +3,7 @@
 #include "autocorrect.h"
 #include "contraction_map.h"
 #include "dictionary.h"
+#include "italian_context.h"
 #include "learned_words.h"
 #include "predictor.h"
 #include "text_shortcuts.h"
@@ -65,6 +66,7 @@ public:
     SuggestionEngine();
     static constexpr bool UndoKey(unsigned key) { return key == 0x1B; }
     std::vector<std::wstring> NextItalian(std::wstring_view before) const;
+    bool IsItalianForm(const std::wstring &lowerWord) const;
     void RememberItalian(std::wstring word);
     // The autocorrectors keep references into this object's own
     // dictionaries, so it can't be copied or moved.
@@ -370,6 +372,7 @@ private:
     // loads the same file (WordCounts::Shared).
     std::shared_ptr<const WordCounts> _counts;
     std::unordered_map<std::wstring, unsigned> _sessionUses;
+    ItalianContext _context;
     std::shared_ptr<const WordCounts> _knownWords;
     // The other language's counts (German: English), see IsOtherLanguageWord.
     std::shared_ptr<const WordCounts> _otherCounts;

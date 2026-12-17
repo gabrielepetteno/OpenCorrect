@@ -738,12 +738,10 @@ namespace
                 DestroyWindow(hwnd);
                 break;
             case kMenuIdGuide:
-                // One page on the website: the keys and this menu. German for
-                // a German Windows, English otherwise (the site still follows
-                // a language picked there).
                 ShellExecuteW(nullptr, L"open",
-                    IsGermanUi()
-                        ? L"https://tapcorrect.com/anleitung" : L"https://tapcorrect.com/en/guide",
+                    PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ITALIAN
+                        ? L"https://github.com/gabrielepetteno/OpenCorrect/blob/main/README.it.md"
+                        : L"https://github.com/gabrielepetteno/OpenCorrect#readme",
                     nullptr, nullptr, SW_SHOWNORMAL);
                 break;
             case kMenuIdCheckForUpdates:

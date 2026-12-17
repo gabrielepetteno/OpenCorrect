@@ -1,6 +1,16 @@
 # Third-party data
 
-## Italian prototype (not yet released)
+## Italian data for OpenCorrect 2.0 Preview
+
+The Italian context index (`it_IT_context.bin`) was generated from the
+[Italian sentence export](https://downloads.tatoeba.org/exports/per_language/ita/)
+by [Tatoeba contributors](https://tatoeba.org/en/downloads), under
+[CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
+It contains aggregated dictionary IDs for frequent two- and three-word
+sequences. No original sentences, contributor details or personal profiles
+are included. The training algorithm, changes, split and checksums are
+documented in [the Italian notes](docs/ITALIAN-PROTOTYPE.md).
+The distributed index uses the dictionary data terms below.
 
 `it_IT.txt` is an experimental frequency list based on
 hermitdave/FrequencyWords `content/2018/it/it_full.txt`, content licensed
@@ -13,8 +23,8 @@ following the same procedure as the other Wikipedia count files below.
 under the MIT licence: https://github.com/napolux/paroleitaliane.
 Copyright (c) 2016 Francesco Napoletano. The original MIT licence is
 reproduced at the end of this file.
-The upstream licensing and provenance of that collection should be reviewed
-before distribution. These resources have not passed release validation.
+The [source readme](https://github.com/napolux/paroleitaliane/blob/main/paroleitaliane/README.md)
+credits scalaWords for this specific list. It is used for spelling protection.
 
 The word lists in `resources/dictionaries/` are derived from the sources
 below. None of their text is shipped; the lists hold words with frequency

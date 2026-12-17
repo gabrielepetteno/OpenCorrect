@@ -2,6 +2,7 @@
   <PropertyGroup>
     <ApplicationIcon>../../resources/icons/PredictiveInput.ico</ApplicationIcon>
     <OutputType>WinExe</OutputType>
+    <Version>2.0.0-preview</Version>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <AssemblyName>OpenCorrect.Settings</AssemblyName>

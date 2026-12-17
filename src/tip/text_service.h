@@ -13,6 +13,7 @@
 #include "../ui/candidate_window.h"
 #include "../prediction/language_detector.h"
 #include "../prediction/suggestion_engine.h"
+#include "../common/typing_memory.h"
 
 // Tracks the focused document's text context and caret
 // position, shows a three-candidate bar anchored to it fed by a real
@@ -354,6 +355,7 @@ private:
     SuggestionEngine _german;
     SuggestionEngine _spanish;
     bool _spanishLoaded = false;
+    TypingMemory::Session _memory;
     SuggestionEngine _italian;
     bool _italianLoaded = false;
     // Which of them the text before the caret is written in - the tray's
@@ -394,6 +396,7 @@ private:
     // From the last refresh: whether the middle is a completion
     // (Suggestions::middleOnlyAddsLetters).
     bool _middleOnlyAddsLetters = false;
+    bool _middleMobileOnly = false;
     // From the last refresh: Suggestions::why, for the diagnostics file.
     const wchar_t *_middleWhy = L"";
     // For NoticeFinishedWord: the word at the caret at the last refresh,
@@ -464,6 +467,7 @@ private:
         // What's there now, the trailing space or mark included ("the ").
         std::wstring replacement;
         wchar_t typedKey = 0;
+        bool italian = false;
         bool learnIfKept = false;
         // What it was, for the diagnostics file's "undo" line (MiddleKind).
         const wchar_t *event = L"";

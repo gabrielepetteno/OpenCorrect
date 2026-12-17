@@ -28,6 +28,9 @@ private:
     std::deque<std::wstring> _words;
 };
 
+struct Suggestions;
+class SuggestionEngine;
+
 // Which language the text before the caret is being written in, so a
 // multilingual user doesn't have to switch with Ctrl+Shift+W for every
 // English sentence in a German text (or the other way round) - the iPhone
@@ -76,9 +79,8 @@ public:
         // then never outvote the tray (de text, en tray: 1,257 false
         // corrections instead of 132).
         float selectedBias = 1.0f;
-        // The language leaves the tray's choice only when this many words
-        // clearly belong to the other one: one or two words
-        // shouldn't switch it.
+        // Default for the original language pairs. For Italian transitions
+        // the default is reduced to two votes or a strong opening word.
         int wordsToSwitch = 3;
         // A word says "clearly" from this much evidence on, against every
         // other language taking part.
@@ -103,6 +105,9 @@ public:
     // always among them.
     Language Detect(std::wstring_view textBeforeCaret, Language selected, const TypedWords *typed = nullptr,
         bool lastWordTyped = true, unsigned allowed = Bit(Language::English) | Bit(Language::German)) const;
+
+    void ProtectOtherLanguages(Suggestions &s, Language detected, unsigned allowed,
+        const SuggestionEngine &italian) const;
 
     // German against English: the summed evidence, without the tray bias:
     // above 0 German, below 0 English.

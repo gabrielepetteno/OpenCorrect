@@ -541,7 +541,13 @@ void TextService::NoticeFinishedWord(std::wstring_view textBeforeCaret, const Su
         textBeforeCaret.substr(textBeforeCaret.size() - 1 - word.size(), word.size()) == word)
     {
         _typedWords.Add(word);
-        if (&engine == &_italian && LanguageState::MobileCompletion()) _italian.RememberItalian(word);
+        if (&engine == &_italian && LanguageState::MobileCompletion())
+        {
+            _italian.RememberItalian(word);
+            auto mark = textBeforeCaret.substr(textBeforeCaret.size() - 1);
+            if (!_pasting && TypingMemory::IsMark(mark) && _italian.GetPredictor().GetDictionary().Contains(word))
+                _memory.Record(TypingMemory::Key(TypingMemory::Kind::Mark, word, mark));
+        }
     }
     // For the next refresh: Space won't change this word, and no list
     // knows it.
@@ -994,6 +1000,9 @@ try
     _typingBaselineKnown = false;
     _wordKeysPending = 0;
     _lettersInARow = 0;
+    _typedWords.Clear();
+    _nextWords.clear();
+    _nextSuffix.clear();
 
     SetFocusedContext(context);
 
@@ -1383,7 +1392,10 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
     if (collapsed && havePosition && suggestions.word.empty() && !_pasting && !_clickedSinceKey &&
         at.language == LanguageDetector::Language::Italian && LanguageState::MobileCompletion() &&
         LanguageState::IsPopupVisible())
+    {
         _nextWords = _italian.NextItalian(at.before);
+        _memory.Preferences().Rank(at.before, _nextWords);
+    }
     if (_nextWords.size() == 3)
     {
         _currentWord.clear();
@@ -1405,6 +1417,7 @@ void TextService::RefreshSuggestions(ITfContext *pic, TfEditCookie ec)
         _rightSuggestion = suggestions.right;
         _learnIfKept = suggestions.learnIfKept;
         _middleOnlyAddsLetters = suggestions.middleOnlyAddsLetters;
+        _middleMobileOnly = suggestions.mobileOnly;
         _middleWhy = suggestions.why;
 
         // Suggestion state (_middleSuggestion/_middleIsAutocorrect/etc.) is
@@ -1474,7 +1487,7 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     // choice as the starting point (language_detector.h).
     // The two enums count the languages the same way.
     LanguageDetector::Language tray = static_cast<LanguageDetector::Language>(LanguageState::Read());
-    unsigned languages = LanguageState::ReadLanguages() | LanguageState::Bit(LanguageState::Read());
+    unsigned languages = LanguageState::ReadLanguages() | LanguageDetector::Bit(tray);
     if ((languages & LanguageState::Bit(LanguageState::Language::Spanish)) != 0)
         EnsureSpanishLoaded();
     if ((languages & LanguageState::Bit(LanguageState::Language::Italian)) != 0)
@@ -1485,11 +1498,21 @@ bool TextService::ReadWordAtCaret(TfEditCookie ec, ITfRange *caret, WordAtCaret 
     // caret counts unless it was pasted or dismissed.
     bool wordAtCaretTyped = !_pasting && (_dismissedWord.empty() || !out.before.ends_with(_dismissedWord));
     // With detection off in the tray, always the selected language.
-    out.language = LanguageState::IsAutoDetectOn()
+    const bool detect = LanguageState::IsAutoDetectOn();
+    out.language = detect
         ? _detector.Detect(out.before, tray, &_typedWords, wordAtCaretTyped, languages)
         : tray;
     out.suggestions = EngineFor(out.language).Suggest(out.before, out.reachesDocumentStart,
         out.language == LanguageDetector::Language::Italian && LanguageState::IsPopupVisible() && LanguageState::MobileCompletion());
+
+    if (detect)
+        _detector.ProtectOtherLanguages(out.suggestions, out.language, languages, _italian);
+
+    if (out.language == LanguageDetector::Language::Italian)
+    {
+        _memory.Refresh();
+        _memory.Preferences().Protect(out.suggestions);
+    }
 
     if (out.suggestions.word.empty())
     {
@@ -1821,7 +1844,7 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
             steps->range = HoldRef(at.wordRange);
             steps->text = text;
             steps->keyFollows = keyPasses;
-            steps->done = [self, word, chosen, trailing, keyPasses, learnIfKept, event, why, how](TfEditCookie ec, StepwiseReplace &st, bool ok)
+            steps->done = [self, word, chosen, trailing, keyPasses, learnIfKept, event, why, how, italian = at.language == LanguageDetector::Language::Italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
             {
                 if (!ok)
                 {
@@ -1842,6 +1865,7 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                 PlaceCaretAfter(ec, st.pic.get(), st.range.get());
                 // The undo record (an immediate Esc reverts it).
                 self->_lastCorrection.active = true;
+                self->_lastCorrection.italian = italian;
                 self->_lastCorrection.original = word;
                 self->_lastCorrection.replacement = chosen + trailing;
                 self->_lastCorrection.typedKey = keyPasses ? trailing : 0;
@@ -1921,6 +1945,12 @@ bool TextService::PunctuationAfterCorrection(wchar_t mark, bool &eatKey)
             return;
         }
         PlaceCaretAfter(ec, st.pic.get(), st.range.get());
+        if (self->_lastCorrection.italian && text.size() > 1)
+        {
+            auto word = std::wstring_view(text).substr(0, text.size() - 1);
+            if (self->_italian.GetPredictor().GetDictionary().Contains(word))
+                self->_memory.Record(TypingMemory::Key(TypingMemory::Kind::Mark, word, std::wstring_view(&mark, 1)));
+        }
         self->_lastCorrection.replacement = text;
         self->_lastCorrection.typedKey = st.keyFollows ? mark : 0;
     };
@@ -1964,6 +1994,7 @@ bool TextService::PunctuationApplies(WPARAM vk) const
     Suggestions current;
     current.middleIsActive = _middleIsAutocorrect;
     current.middleOnlyAddsLetters = _middleOnlyAddsLetters;
+    current.mobileOnly = _middleMobileOnly;
     return !_currentWord.empty() && SuggestionEngine::AppliesOnPunctuation(current, CorrectingPunctuationFor(vk));
 }
 
@@ -1978,18 +2009,30 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
         auto self = HoldRef(this);
         auto choice = _nextWords[index==0 ? 1 : index==1 ? 0 : 2];
         steps->text = choice + L" ";
-        steps->before = [self, suffix = _nextSuffix](TfEditCookie ec, StepwiseReplace &st)
+        bool punctuation = TypingMemory::IsMark(choice);
+        auto preference = TypingMemory::Key(punctuation ? TypingMemory::Kind::Mark : TypingMemory::Kind::Choice,
+            TypingMemory::LastWord(_nextSuffix), choice);
+        steps->before = [self, suffix = _nextSuffix, punctuation](TfEditCookie ec, StepwiseReplace &st)
         {
             if (self->_focusedContext != st.pic.get() || !self->KeysAreOurs()) return;
             auto range = RangeBeforeCaret(ec, st.pic.get(), suffix);
             if (!range) return;
-            if (SUCCEEDED(range->Collapse(ec,TF_ANCHOR_END))) st.range = TakeRef(range);
+            // Match the full suffix first. When a mark was clicked only
+            // replace the final space, preserving the preceding word.
+            if (punctuation)
+            {
+                range->Release();
+                if (auto space = RangeBeforeCaret(ec, st.pic.get(), L" ")) st.range = TakeRef(space);
+            }
+            else if (SUCCEEDED(range->Collapse(ec,TF_ANCHOR_END))) st.range = TakeRef(range);
             else range->Release();
         };
-        steps->done = [self,choice](TfEditCookie ec, StepwiseReplace &st, bool ok)
+        steps->done = [self,choice,preference,punctuation](TfEditCookie ec, StepwiseReplace &st, bool ok)
         {
             if (!ok) return;
             PlaceCaretAfter(ec,st.pic.get(),st.range.get());
+            self->_memory.Record(preference);
+            if (punctuation) return;
             self->_italian.RememberItalian(choice);
             self->_typedWords.Add(choice);
         };
@@ -2052,7 +2095,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
         ITfRange *range = RangeBeforeCaret(ec, st.pic.get(), original);
         st.range = range != nullptr ? TakeRef(range) : stored;
     };
-    steps->done = [self, replacement, original, isCorrection, learnIfKept, event, why, offered, how](TfEditCookie ec, StepwiseReplace &st, bool ok)
+    steps->done = [self, replacement, original, isCorrection, learnIfKept, event, why, offered, how, italian = _typingLanguage == LanguageDetector::Language::Italian](TfEditCookie ec, StepwiseReplace &st, bool ok)
     {
         if (!ok)
             return;
@@ -2060,6 +2103,7 @@ bool TextService::AcceptCandidate(int index, wchar_t trailing)
         if (isCorrection)
         {
             self->_lastCorrection.active = true;
+            self->_lastCorrection.italian = italian;
             self->_lastCorrection.original = original;
             self->_lastCorrection.replacement = replacement;
             self->_lastCorrection.typedKey = 0;
@@ -2112,10 +2156,15 @@ bool TextService::RevertLastCorrection()
         if (range != nullptr)
             st.range = TakeRef(range);
     };
-    steps->done = [](TfEditCookie ec, StepwiseReplace &st, bool ok)
+    // Capture only the preference identifier. Failed asynchronous edits
+    // must not teach the profile that the correction was rejected.
+    uint64_t rejection = _lastCorrection.italian && written.size() > 1 ?
+        TypingMemory::Key(TypingMemory::Kind::Undo, original, std::wstring_view(written).substr(0, written.size()-1)) : 0;
+    steps->done = [self = HoldRef(this), rejection](TfEditCookie ec, StepwiseReplace &st, bool ok)
     {
-        if (ok)
-            PlaceCaretAfter(ec, st.pic.get(), st.range.get());
+        if (!ok) return;
+        PlaceCaretAfter(ec, st.pic.get(), st.range.get());
+        self->_memory.Record(rejection);
     };
 
     Logging::Debug(L"Autocorrect reverted -> [" + Logging::Text(original) + L"]");

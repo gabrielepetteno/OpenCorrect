@@ -9,11 +9,11 @@ The WPF panel is optional and separate from the native tray. Build the [native p
 
 ```powershell
 Push-Location build/panel
-dotnet OpenCorrect.Settings.dll --check
+dotnet OpenCorrect.Settings.dll --check --white-preview
 Get-Content esito.txt
 Pop-Location
 ```
 
 Developer-only checks `--live-test` and `--check-startup` combined with `--check` modify real user settings. The startup check ends with startup enabled. Use a disposable test profile.
 
-[Bridge.cpp](Bridge.cpp) calls the same prediction library as the native service. [Engine.cs](Engine.cs) handles the UTF-16 boundary. [Start.cs](Start.cs) draws the UI and implements the sample editor. Example-specific behavior such as agreement after “splendida” is local to this editor. An editor check does not exercise the TSF service inside another process.
+[Bridge.cpp](Bridge.cpp) calls the same prediction library as the native service. [Engine.cs](Engine.cs) handles the UTF-16 boundary. [Start.cs](Start.cs) draws the UI and implements the sample editor. Italian context rules including “splendida giornata” and the punctuation mask come from the native engine. The bundled model is copied from `resources/dictionaries` at build time. Persistent personal memory is controlled from the native tray and is separate from this editor. Set `OC_REQUIRE_CONTEXT=1` during checks to require it. The preview keeps separate controls for completion and next-word suggestions, while the tray uses a single mobile option. An editor check does not exercise the TSF service inside another process.
