@@ -1,6 +1,6 @@
 # OpenCorrect
 
-**2.0.0-preview.4** · [Guida a correzioni, regole personali e revisione offline](docs/PREVIEW4.it.md).
+**Windows 2.0.0-preview.4** · [Guida a correzioni, regole personali e revisione offline](docs/PREVIEW4.it.md).
 
 **Correttore italiano gratuito e open source per Windows e macOS.** Corregge gli errori, completa le parole e suggerisce come continuare la frase. Funziona offline.
 
@@ -13,9 +13,9 @@ Scrivi `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Dopo `B
 | Sistema | Download | Prima di installare |
 | --- | --- | --- |
 | Windows 10 o 11 x64 | [Windows Preview 4 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore. Puoi aggiornare direttamente dalla Preview 3. [Guida Windows](docs/INSTALL.it.md#windows) |
-| macOS 27 con chip Apple | [Mac Preview 4 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
+| macOS 27 con chip Apple | [Mac Preview 2 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
 
-[SHA-256 Windows e Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica)
+[SHA-256 Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [SHA-256 Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica)
 
 Entrambi i pacchetti sono sperimentali. La compatibilità varia da un editor all’altro. Su Mac la prova interattiva nelle applicazioni resta da completare.
 
