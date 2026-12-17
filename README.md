@@ -1,6 +1,6 @@
 # OpenCorrect
 
-**Windows 2.0.0-preview.4** includes 410 explicit Italian corrections, phrase suggestions with Esc undo, opt-in local counters, application profiles and on-demand Italian text review. See the [Italian usage guide](docs/PREVIEW4.it.md).
+**2.0.0-preview.4** includes 410 explicit Italian corrections, phrase suggestions with Esc undo, opt-in local counters, application profiles and on-demand Italian text review. See the [Italian usage guide](docs/PREVIEW4.it.md).
 
 **Offline Italian autocorrect, word completion and next-word prediction for Windows and macOS.** Free and open source.
 
@@ -13,9 +13,9 @@ Type `voglio anch` and press **Space** when **anche** is highlighted. Type `Buon
 | Platform | Download | Before installing |
 | --- | --- | --- |
 | Windows 10 or 11 x64 | [Windows Preview 4 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-Windows-x64-Setup.exe) | Unsigned. Requires administrator approval. Supports upgrading directly from Preview 3. [Windows steps](docs/INSTALL.md#windows) |
-| macOS 27 on Apple silicon | [Mac Preview 2 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
+| macOS 27 on Apple silicon | [Mac Preview 4 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/OpenCorrect-2.0.0-preview.4-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
 
-[SHA-256 Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [SHA-256 Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification)
+[SHA-256 Windows and Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.4/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification)
 
 Both packages are experimental. Support varies by editor. Interactive use in Mac applications still needs verification.
 
@@ -67,7 +67,7 @@ dotnet build src/panel/OpenCorrect.csproj -c Release -o build/panel
 
 This developer editor keeps its settings separate from the installed service. [Panel checks](src/panel/README.md).
 
-**Mac** builds on Apple silicon with Xcode 27 and its command line tools. Run `bash macos/build.sh` from the repository root. The script runs tests and writes the ZIP to `dist/`. It leaves your active input source unchanged. [Mac integration notes in Italian](macos/README.md).
+**Mac** builds on Apple silicon with Xcode 27 and its command line tools. To reproduce the Mac package, select the [commit with the accented word fix](https://github.com/gabrielepetteno/OpenCorrect/tree/d8cf53385a5cd6f00d423159133926ee2f625bb2) with `git switch --detach d8cf53385a5cd6f00d423159133926ee2f625bb2`, then run `bash macos/build.sh` from the repository root. The script runs tests and writes the ZIP to `dist/`. It leaves your active input source unchanged. [Mac integration notes in Italian](macos/README.md).
 
 ## Project and attribution
 

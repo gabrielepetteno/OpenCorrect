@@ -11,9 +11,6 @@ PREVIEW = f"{VERSION}-preview.{BUILD}"
 WINDOWS = f"OpenCorrect-{PREVIEW}-Windows-x64-Setup.exe"
 MAC = f"OpenCorrect-{PREVIEW}-macOS-arm64.zip"
 URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{PREVIEW}/"
-MAC_RELEASE = "2.0.0-preview.2"
-MAC_URL = URL.replace(PREVIEW, MAC_RELEASE)
-MAC_ZIP = MAC.replace(PREVIEW, MAC_RELEASE)
 
 
 def read(path):
@@ -43,13 +40,11 @@ class CombinedRelease(unittest.TestCase):
         for name in ("README.md", "README.it.md"):
             links = re.findall(r"\]\(([^)]+)\)", read(name))
             downloads = [link for link in links if "/releases/download/" in link]
-            self.assertCountEqual(downloads, [URL + WINDOWS, MAC_URL + MAC_ZIP,
-                                              URL + "SHA256SUMS.txt", MAC_URL + "SHA256SUMS.txt"])
+            self.assertCountEqual(downloads, [URL + WINDOWS, URL + MAC, URL + "SHA256SUMS.txt"])
             self.assertIn(f"releases/tag/v{PREVIEW}", read(name))
         for name in ("docs/INSTALL.md", "docs/INSTALL.it.md"):
             self.assertIn(WINDOWS, read(name))
-            self.assertIn(MAC_ZIP, read(name))
-            self.assertNotIn(MAC, read(name))
+            self.assertIn(MAC, read(name))
             self.assertIn(f"releases/tag/v{PREVIEW}", read(name))
         for name in ("README.md", "README.it.md", "CONTRIBUTING.md", "SECURITY.md",
                      "macos/README.md", "docs/PREVIEW4.it.md", "docs/INSTALL.md", "docs/INSTALL.it.md"):

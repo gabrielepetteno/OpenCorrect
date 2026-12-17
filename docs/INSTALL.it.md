@@ -1,6 +1,6 @@
 # Installare OpenCorrect 2.0
 
-[English](INSTALL.md) · [Windows Preview 4](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Mac Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Funzionalità](../README.it.md)
+[English](INSTALL.md) · [Preview 4](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.4) · [Funzionalità](../README.it.md)
 
 Scegli **un solo pacchetto** in base al computer. L’installer Windows e lo ZIP per Mac includono già il modello italiano. Gli archivi “Source code” generati da GitHub servono a chi vuole compilare il codice.
 
@@ -18,7 +18,7 @@ Get-Content .\SHA256SUMS.txt
 Terminale su Mac
 
 ```bash
-shasum -a 256 OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
+shasum -a 256 OpenCorrect-2.0.0-preview.4-macOS-arm64.zip
 cat SHA256SUMS.txt
 ```
 
