@@ -1747,7 +1747,7 @@ void TextService::NoteOwnEdit(TfEditCookie ec, const StepwiseReplace &steps)
     _ownEditSync = !steps.HasSteps();
 }
 
-bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int lettersTyped)
+bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int lettersTyped, bool wpfSpace)
 {
     if (_focusedContext == nullptr)
         return false;
@@ -1765,7 +1765,7 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
     steps->pic = pic;
 
     CallbackEditSession *session = new (std::nothrow) CallbackEditSession(
-        [self, pic, action, trailing, queued, steps, lettersTyped, hostDropsKey, ateKey,
+        [self, pic, action, trailing, queued, steps, lettersTyped, hostDropsKey, ateKey, wpfSpace,
          shownWord = _currentWord, shownMiddle = _middleSuggestion, visible = _caretOverlay.IsVisible()](TfEditCookie ec)
         {
             TF_SELECTION sel{};
@@ -1804,14 +1804,24 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                 self->Note(L"behind", std::to_wstring(lettersTyped - static_cast<int>(s.word.size())), { s.word });
             }
             const std::wstring &chosen = action == KeyAction::TakeRight ? s.right : s.middle;
-            bool matchesBar = !s.mobileOnly || (visible && action == KeyAction::Space &&
+            bool matchesBar = (!s.mobileOnly && !wpfSpace) || (visible && action == KeyAction::Space &&
                 shownWord == s.word && shownMiddle == chosen);
             bool apply = matchesBar && !behind && at.wordRange != nullptr && !chosen.empty() && chosen != s.word &&
                 (action == KeyAction::TakeRight || (action == KeyAction::Space ? s.middleIsActive :
                  SuggestionEngine::AppliesOnPunctuation(s, trailing)));
             // Space or a mark in a session that ran at once: the app types
             // the key's character after our edit, whatever became of it.
-            bool keyPasses = action != KeyAction::TakeRight && !*queued;
+            // WPF marks a claimed key as IME input. It will not type the
+            // separator itself. Include it once even if the word changed
+            // between the key test and this edit session.
+            bool keyPasses = action != KeyAction::TakeRight && !*queued && !wpfSpace;
+            if (wpfSpace && !collapsed)
+            {
+                if (at.wordRange) at.wordRange->Release();
+                sel.range->Release();
+                return;
+            }
+            if (wpfSpace && apply) *ateKey = true;
             // Space with a gray middle: the word stays, and why it wasn't
             // blue - what to look at when a wanted word wasn't taken.
             if (!apply && action == KeyAction::Space && !behind && !s.middle.empty() && s.middle != s.word)
@@ -1830,6 +1840,7 @@ bool TextService::ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int letter
                 if (action != KeyAction::TakeRight && !keyPasses &&
                     SUCCEEDED(sel.range->SetText(ec, 0, &trailing, 1)))
                 {
+                    if (wpfSpace) *ateKey = true;
                     PlaceCaretAfter(ec, pic.get(), sel.range);
                 }
                 if (at.wordRange != nullptr)
@@ -2020,6 +2031,19 @@ bool TextService::PunctuationApplies(WPARAM vk) const
     current.middleOnlyAddsLetters = _middleOnlyAddsLetters;
     current.mobileOnly = _middleMobileOnly;
     return !_currentWord.empty() && SuggestionEngine::AppliesOnPunctuation(current, CorrectingPunctuationFor(vk));
+}
+
+bool TextService::WantsWpfSpace() const
+{
+    if (!_middleIsAutocorrect || _clickedSinceKey || !_caretOverlay.IsVisible()) return false;
+    wchar_t windowClass[256]{};
+    HWND focus = GetFocus();
+    if (!focus || !GetClassNameW(focus, windowClass, 256)) return false;
+    UINT modifiers = (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
+        (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) | (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0) |
+        (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ? MOD_WIN : 0);
+    return Shortcuts::RouteWpfSpace(windowClass, {VK_SPACE, modifiers}, LanguageState::IsPopupVisible(),
+        _middleIsAutocorrect, _currentWord, _middleSuggestion);
 }
 
 // Some hosts only deliver the key test. Cancel a pending modifier tap
@@ -2356,8 +2380,9 @@ try
         return S_OK;
     }
 
-    // Space and marks stay the app's keys, whatever they correct: see
-    // ApplyKeyAtCaret.
+    // WPF's TextServicesManager forwards KeyDown only for an IME key.
+    // Other hosts still get the normal Space and punctuation path.
+    if (wParam == VK_SPACE && WantsWpfSpace()) *pfEaten = TRUE;
     return S_OK;
 }
 catch (...)
@@ -2566,7 +2591,7 @@ try
     bool eatKey = false;
     if (wParam == VK_SPACE && !_currentWord.empty() && _middleIsAutocorrect)
         // Mobile completions are rechecked against the displayed candidate.
-        eatKey = ApplyKeyAtCaret(KeyAction::Space, L' ', lettersBefore);
+        eatKey = ApplyKeyAtCaret(KeyAction::Space, L' ', lettersBefore, WantsWpfSpace());
     else if (PunctuationApplies(wParam))
         // ". , ! ? ; :" and the like right after a word apply the correction
         // as Space does, and go in after it ("teh," -> "the,").

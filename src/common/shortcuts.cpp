@@ -184,6 +184,13 @@ namespace Shortcuts
         return next[rank[index]];
     }
 
+    bool RouteWpfSpace(std::wstring_view windowClass, Key key, bool visible, bool active,
+                       std::wstring_view word, std::wstring_view middle)
+    {
+        return key == Key{VK_SPACE, 0} && visible && active && !word.empty() &&
+            !middle.empty() && middle != word && windowClass.starts_with(L"HwndWrapper[");
+    }
+
     Key Default(Action action)
     {
         switch (action)

@@ -55,6 +55,7 @@ In a new document in Notepad or TextEdit, temporarily disable the editor’s own
 In **Settings → General**, turn on **Show the bar** and **Completa con Spazio**.
 
 - Type `anch` and press **Space** when **anche** is the active middle suggestion to complete it with one trailing space.
+- In WPF editors, OpenCorrect requests plain Space for a visible active middle suggestion. Type `voglio anch` and press Space to check that `voglio anche` has exactly one trailing space.
 - After `Buona `, click a suggestion to insert the next word or keep typing.
 - **Tab**, **Shift+Tab** and **Ctrl+Tab** stay with the app even with the bar visible. Old Tab assignments are ignored. No need to press Esc before moving between fields.
 

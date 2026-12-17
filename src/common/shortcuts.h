@@ -39,6 +39,10 @@ namespace Shortcuts
     std::wstring_view ClickChoice(int index, std::wstring_view word, std::wstring_view middle,
                                   std::wstring_view right, const std::vector<std::wstring> &next);
 
+    // WPF sends the real key only when the TSF key test requests it.
+    bool RouteWpfSpace(std::wstring_view windowClass, Key key, bool visible, bool active,
+                       std::wstring_view word, std::wstring_view middle);
+
     Key Default(Action action);
 
     // The saved key, or the default; a saved one that's no longer allowed

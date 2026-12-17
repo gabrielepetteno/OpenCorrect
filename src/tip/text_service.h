@@ -137,6 +137,7 @@ private:
     // Only the bar's pointer callback inserts the selected slot.
     bool AcceptCandidate(int index, wchar_t trailing = L' ');
     void LeaveForTab();
+    bool WantsWpfSpace() const;
 
     // The word right before the caret and what to suggest for it, read
     // fresh - in the language detected from the text before it, on the
@@ -160,7 +161,7 @@ private:
     // word range was one character off, "gewechsel" -> "g" + "gewechselt"). Space and marks stay the app's keys: only the word
     // is replaced here and the app types trailing itself, so the key survives
     // an edit the app ignores. Returns whether the key must be eaten after
-    // all: the host queued the edit, which then adds trailing too.
+    // all: a queued edit or a host like WPF must insert trailing too.
     enum class KeyAction
     {
         Space,        // apply the middle if it's active
@@ -168,7 +169,7 @@ private:
         TakeRight,    // the right-word key: the right word, or nothing at all if there's none
     };
     // lettersTyped: letters typed in a row right before (_lettersInARow).
-    bool ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int lettersTyped);
+    bool ApplyKeyAtCaret(KeyAction action, wchar_t trailing, int lettersTyped, bool wpfSpace = false);
     // Ctrl or Shift tapped on its own, when it's one of the bar's keys
     // (Shortcuts: Ctrl takes the right word by default): every key down goes
     // through the first, the release through the second.

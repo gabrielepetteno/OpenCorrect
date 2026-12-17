@@ -57,6 +57,7 @@ Apri un documento vuoto in Blocco note o TextEdit. Per isolare la prova sospendi
 In **Impostazioni → Generale** attiva **Mostra la barra dei suggerimenti** e **Completa con Spazio**.
 
 - Digita `anch` e premi **Spazio** quando **anche** è la proposta centrale attiva. OpenCorrect completa la parola e aggiunge uno spazio.
+- Nei campi WPF, OpenCorrect gestisce Spazio premuto da solo quando il suggerimento centrale è attivo e visibile. Per provare, digita `voglio anch` e premi Spazio. Verifica che compaia `voglio anche` seguito da un solo spazio.
 - Dopo `Buona `, fai clic su una proposta per inserire la parola successiva. Puoi anche continuare a scrivere ignorando la barra.
 - **Tab**, **Maiusc+Tab** e **Ctrl+Tab** restano all’app. Le vecchie assegnazioni di Tab vengono ignorate. Per passare da un campo all’altro non serve chiudere la barra con Esc.
 

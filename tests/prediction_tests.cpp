@@ -1312,6 +1312,22 @@ static void TestShortcuts()
             Check(L"navigation: legacy Tab bindings fall back to defaults", Unpack(Pack(tab), action) == Default(action));
         }
     }
+    constexpr auto wpf = L"HwndWrapper[Editor.exe;;test]";
+    Check(L"WPF claims plain Space with a visible active choice",
+        RouteWpfSpace(wpf, {VK_SPACE,0}, true, true, L"anch", L"anche"));
+    Check(L"WPF never claims a next word, unchanged word or empty middle",
+        !RouteWpfSpace(wpf,{VK_SPACE,0},true,true,L"",L"giorno") &&
+        !RouteWpfSpace(wpf,{VK_SPACE,0},true,true,L"ciao",L"ciao") &&
+        !RouteWpfSpace(wpf,{VK_SPACE,0},true,true,L"ciao",L""));
+    Check(L"WPF respects hidden and passive suggestions",
+        !RouteWpfSpace(wpf,{VK_SPACE,0},false,true,L"anch",L"anche") &&
+        !RouteWpfSpace(wpf,{VK_SPACE,0},true,false,L"anch",L"anche"));
+    for (Key key : {Key{VK_TAB,0},Key{VK_RETURN,0},Key{VK_SPACE,MOD_CONTROL},Key{VK_SPACE,MOD_SHIFT},
+                    Key{VK_SPACE,MOD_ALT},Key{VK_SPACE,MOD_WIN}})
+        Check(L"WPF only takes unmodified Space", !RouteWpfSpace(wpf,key,true,true,L"anch",L"anche"));
+    for (auto host : {L"RICHEDIT50W",L"Chrome_WidgetWin_1",L"MozillaWindowClass",L"",L"HwndWrapperOther"})
+        Check(L"other editors retain their Space delivery",
+            !RouteWpfSpace(host,{VK_SPACE,0},true,true,L"anch",L"anche"));
     Key ctrlTap{ VK_CONTROL, 0 };
     Key shiftTap{ VK_SHIFT, 0 };
     Key ctrlShiftQ{ 'Q', MOD_CONTROL | MOD_SHIFT };
