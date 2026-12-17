@@ -38,7 +38,7 @@ namespace
 
 bool Dictionary::LoadFromFile(const std::wstring &path)
 {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(DictionaryPath(path), std::ios::binary);
     if (!file.is_open())
         return false;
     std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());

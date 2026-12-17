@@ -16,3 +16,10 @@ std::wstring Utf8ToWide(const std::string &utf8);
 
 // The other way, for the learned-words file (learned_words.h).
 std::string WideToUtf8(std::wstring_view wide);
+
+// MSVC accepts native wide paths. POSIX streams expect UTF-8 bytes.
+#ifdef _WIN32
+inline const std::wstring &DictionaryPath(const std::wstring &path) { return path; }
+#else
+inline std::string DictionaryPath(const std::wstring &path) { return WideToUtf8(path); }
+#endif

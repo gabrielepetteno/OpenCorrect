@@ -1,5 +1,7 @@
 # OpenCorrect
 
+**Mac con chip Apple** · [Anteprima nativa per macOS 27 e istruzioni di prova](macos/README.md). L’installer qui sotto è per Windows.
+
 **Correttore automatico italiano per Windows con completamento delle parole e scrittura predittiva offline.**
 
 OpenCorrect è un fork indipendente di [TapCorrect](https://github.com/tapcorrect/TapCorrect), creato da Arthur Engelmann. [Gabriele Pettenò](https://github.com/gabrielepetteno) cura il fork e il supporto alla lingua italiana.

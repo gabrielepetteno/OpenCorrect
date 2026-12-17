@@ -8,7 +8,7 @@
 
 bool ContractionMap::LoadFromFile(const std::wstring &path)
 {
-    std::ifstream file(path);
+    std::ifstream file(DictionaryPath(path));
     if (!file.is_open())
         return false;
 

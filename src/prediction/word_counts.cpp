@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include "utf8.h"
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -15,7 +16,7 @@ namespace
 bool WordCounts::LoadFromFile(const std::wstring &path)
 {
     // "PIWC", the number of words, their hashes in order, their counts.
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(DictionaryPath(path), std::ios::binary);
     char magic[4] = {};
     uint32_t count = 0;
     file.read(magic, sizeof(magic));

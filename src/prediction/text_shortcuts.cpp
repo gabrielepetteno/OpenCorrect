@@ -66,7 +66,7 @@ bool IsValidShortcutExpansion(std::wstring_view expansion)
 std::vector<TextShortcut> LoadShortcutList(const std::wstring &path)
 {
     std::vector<TextShortcut> list;
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(DictionaryPath(path), std::ios::binary);
     if (!file.is_open())
         return list;
     std::stringstream content;

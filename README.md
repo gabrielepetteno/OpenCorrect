@@ -1,5 +1,7 @@
 # OpenCorrect
 
+**Apple silicon** · [Experimental macOS 27 input source and build instructions (Italian)](macos/README.md). The Windows installer below is separate.
+
 **Offline Italian autocorrect and predictive typing for Windows**
 
 OpenCorrect is an independent fork of [TapCorrect](https://github.com/tapcorrect/TapCorrect) by Arthur Engelmann. [Gabriele Pettenò](https://github.com/gabrielepetteno) maintains this fork and its Italian language support.

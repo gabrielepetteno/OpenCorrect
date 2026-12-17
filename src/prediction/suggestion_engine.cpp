@@ -1016,7 +1016,7 @@ bool SuggestionEngine::LoadAbbreviations(const std::wstring &path)
 bool SuggestionEngine::LoadWordSet(const std::wstring &path, std::unordered_set<std::wstring> &words)
 {
     // One per line, lowercase, without the period; "#" starts a comment.
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(DictionaryPath(path), std::ios::binary);
     if (!file.is_open())
         return false;
     std::string line;

@@ -1,9 +1,10 @@
 #include "typing_memory.h"
+#if defined(_WIN32) && !defined(OC_PROFILE_ONLY)
 #include "background_writer.h"
 #include "process_security.h"
-#include "../prediction/casing.h"
-
 #include <windows.h>
+#endif
+#include "../prediction/casing.h"
 #include <algorithm>
 #include <cwctype>
 
@@ -92,6 +93,7 @@ namespace TypingMemory
         }
     }
 
+#if defined(_WIN32) && !defined(OC_PROFILE_ONLY)
     // One bounded registry value. A generation change invalidates writes
     // queued before the user disabled or cleared personalization.
     struct Stored
@@ -177,4 +179,5 @@ namespace TypingMemory
         _profile.Add(key);
         BackgroundWriter::Queue([epoch = _epoch, key]() { Change(kPath, epoch, key, false, false); });
     }
+#endif
 }

@@ -1,6 +1,7 @@
 #include "italian_context.h"
 
 #include <algorithm>
+#include "utf8.h"
 #include <fstream>
 
 namespace
@@ -15,7 +16,7 @@ namespace
 bool ItalianContext::Load(const std::wstring &path, const Dictionary &dict)
 {
     _rows.clear();
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    std::ifstream file(DictionaryPath(path), std::ios::binary | std::ios::ate);
     uint32_t header[4]{};
     auto size = file.tellg();
     if (!file || size < 16 || size > static_cast<std::streamoff>(16 + kMaxRows * 20)) return false;
