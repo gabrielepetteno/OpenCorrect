@@ -1,18 +1,10 @@
-# Builds TapCorrect from this repository: the Release binaries, the unit
-# tests and the installer, on every push and pull request. A manual run
-# ("Run workflow") can set the version the installer gets.
-name: Build
+name: OpenCorrect checks
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version, e.g. 2026.12.1.1830 (empty: the current date and time in Germany)"
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -20,39 +12,32 @@ permissions:
 jobs:
   build:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 30
+    env:
+      OC_REQUIRE_CONTEXT: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Version
-        id: version
+      - name: Native engine and Windows service tests
         shell: pwsh
-        env:
-          VERSION_INPUT: ${{ github.event.inputs.version }}
+        run: ./scripts/build.ps1 -Config Release
+
+      - name: Offline training fixture
+        run: python -B tests/test_context.py
+
+      - name: Verify experimental installer isolation
+        shell: pwsh
+        run: ./tests/check_fork_installer.ps1
+
+      - name: Build panel
+        run: dotnet build src/panel/OpenCorrect.csproj -c Release -o build/panel
+
+      - name: Exercise panel without applying settings
+        shell: pwsh
+        working-directory: build/panel
         run: |
-          $version = $env:VERSION_INPUT
-          if (-not $version) {
-            # The same scheme as local builds: local time in Germany.
-            $now = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "W. Europe Standard Time")
-            $version = $now.ToString("yyyy.M.d.Hmm")
-          }
-          if ($version -notmatch '^[0-9]+(\.[0-9]+){3}$') { throw "Not a version: $version" }
-          "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Version $version"
-
-      - name: Build, unit tests, import check
-        shell: pwsh
-        run: .\scripts\package.ps1 -Version ${{ steps.version.outputs.version }}
-
-      - name: Installer
-        shell: pwsh
-        run: .\scripts\installer.ps1 -SkipBuild -Version ${{ steps.version.outputs.version }}
-
-      - name: Upload the installer
-        uses: actions/upload-artifact@v7
-        with:
-          name: TapCorrect-Setup-${{ steps.version.outputs.version }}
-          path: dist/TapCorrect-Setup-${{ steps.version.outputs.version }}.exe
-          if-no-files-found: error
+          dotnet OpenCorrect.Settings.dll --check --white-preview
+          if ($LASTEXITCODE -ne 0) { throw (Get-Content esito.txt -Raw) }
+          Get-Content esito.txt
