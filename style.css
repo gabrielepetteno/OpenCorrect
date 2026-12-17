@@ -498,13 +498,20 @@ code { font-size: .86em; overflow-wrap: anywhere }
   font-size: clamp(17px, 1.32vw, 20px);
   line-height: 1.45;
 }
-.coffee {
-  position: absolute;
-  top: -47px;
-  right: -25px;
-  width: clamp(92px, 9.4vw, 142px);
+.byline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30%;
+  column-gap: 4%;
+  align-items: end;
+  margin-bottom: 1em;
+}
+.portrait {
+  grid-area: 1 / 2 / 3 / 3;
+  width: calc(100% + 24px);
   height: auto;
+  margin-top: -56px;
   transform: rotate(4deg);
+  filter: drop-shadow(2px 3px 0 var(--deep));
 }
 .eyebrow {
   font-size: .86em;
@@ -512,13 +519,13 @@ code { font-size: .86em; overflow-wrap: anywhere }
   letter-spacing: .036em;
   text-transform: uppercase;
   color: var(--deep);
-  padding-right: 21%;
+  align-self: end;
 }
 .about h2 {
   font-size: clamp(32px, 3.1vw, 46px);
   margin-bottom: .57em;
 }
-#autore h2 { margin-top: .2em }
+#autore h2 { margin: .2em 0 0; align-self: start }
 #autore p + p { margin-top: .68em }
 #autore p a, #domande a, .top { text-decoration: underline; text-underline-offset: .17em }
 .social, .social a, .foot, .report, .top {
@@ -590,7 +597,7 @@ footer { color: var(--paper); background: var(--deep) }
   #autore { padding: 23px }
   .eyebrow { font-size: 13px }
   .social a { padding-inline: .62em; gap: .35em }
-  .coffee { width: 86px; right: -13px; top: -39px }
+  .portrait { margin-top: -42px; width: calc(100% + 18px) }
 }
 @media (max-width: 760px) {
   .about { grid-template-columns: 1fr; gap: 48px; padding-block: 72px 42px; max-width: 560px }
@@ -604,7 +611,7 @@ footer { color: var(--paper); background: var(--deep) }
   .social { gap: 7px }
   .social a { font-size: 14px; padding-inline: .56em }
   #autore { padding: 21px 17px }
-  .coffee { width: 80px }
+  .portrait { margin-top: -30px }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }
