@@ -1,12 +1,12 @@
-# Installare OpenCorrect 2.0 Preview 3
+# Installare OpenCorrect 2.0
 
-[English](INSTALL.md) · [Download per entrambi i sistemi](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Funzionalità](../README.it.md)
+[English](INSTALL.md) · [Mac Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2) · [Windows Preview 3](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.3) · [Funzionalità](../README.it.md)
 
 Scegli **un solo pacchetto** in base al computer. L’installer Windows e lo ZIP per Mac includono già il modello italiano. Gli archivi “Source code” generati da GitHub servono a chi vuole compilare il codice.
 
 ## Verifica
 
-Scarica anche `SHA256SUMS.txt` dalla stessa release. Apri la cartella dei download nel terminale ed esegui il comando per il tuo sistema.
+Per Windows usa la Preview 3 e per Mac la Preview 2. Scarica anche `SHA256SUMS.txt` dalla stessa release. Apri la cartella dei download nel terminale ed esegui il comando per il tuo sistema.
 
 PowerShell su Windows
 
@@ -18,7 +18,7 @@ Get-Content .\SHA256SUMS.txt
 Terminale su Mac
 
 ```bash
-shasum -a 256 OpenCorrect-2.0.0-preview.3-macOS-arm64.zip
+shasum -a 256 OpenCorrect-2.0.0-preview.2-macOS-arm64.zip
 cat SHA256SUMS.txt
 ```
 

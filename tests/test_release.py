@@ -13,6 +13,13 @@ MAC = f"OpenCorrect-{PREVIEW}-macOS-arm64.zip"
 URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{PREVIEW}/"
 
 
+# The Mac source can be built locally, but the latest downloadable
+# Apple silicon ZIP and its checksum belong to the previous release.
+MAC_RELEASE = "2.0.0-preview.2"
+MAC_URL = f"https://github.com/gabrielepetteno/OpenCorrect/releases/download/v{MAC_RELEASE}/"
+MAC_ZIP = f"OpenCorrect-{MAC_RELEASE}-macOS-arm64.zip"
+
+
 def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
@@ -39,9 +46,13 @@ class CombinedRelease(unittest.TestCase):
     def test_guides(self):
         for name in ("README.md", "README.it.md"):
             links = re.findall(r"\]\(([^)]+)\)", read(name))
-            for asset in (WINDOWS, MAC, "SHA256SUMS.txt"):
-                with self.subTest(name=name, asset=asset):
-                    self.assertIn(URL + asset, links)
+            for url in (URL + WINDOWS, URL + "SHA256SUMS.txt", MAC_URL + MAC_ZIP, MAC_URL + "SHA256SUMS.txt"):
+                with self.subTest(name=name, url=url):
+                    self.assertIn(url, links)
+            self.assertNotIn(URL + MAC, links)
+        for name in ("docs/INSTALL.md", "docs/INSTALL.it.md"):
+            self.assertIn(MAC_ZIP, read(name))
+            self.assertNotIn(MAC, read(name))
         for name in ("README.md", "README.it.md", "CONTRIBUTING.md", "SECURITY.md",
                      "macos/README.md", "docs/INSTALL.md", "docs/INSTALL.it.md"):
             doc = ROOT / name

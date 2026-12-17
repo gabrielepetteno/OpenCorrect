@@ -6,14 +6,14 @@
 
 Type `voglio anch` and press **Space** when **anche** is highlighted. Type `Buona ` and choose **giornata**, **serata** or **fortuna**. The engine runs on your device without an account, API key or cloud model.
 
-## Download 2.0 Preview 3
+## Download OpenCorrect 2.0
 
 | Platform | Download | Before installing |
 | --- | --- | --- |
-| Windows 10 or 11 x64 | [Windows installer (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Unsigned. Requires administrator approval and a clean install. [Windows steps](docs/INSTALL.md#windows) |
-| macOS 27 on Apple silicon | [Mac input source (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
+| Windows 10 or 11 x64 | [Windows Preview 3 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Unsigned. Requires administrator approval and a clean install. [Windows steps](docs/INSTALL.md#windows) |
+| macOS 27 on Apple silicon | [Mac Preview 2 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Ad hoc signed, without Developer ID or notarization. [Mac steps](docs/INSTALL.md#macos) |
 
-[SHA256SUMS.txt](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
+[SHA-256 Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [SHA-256 Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verify the download](docs/INSTALL.md#verification) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
 
 Both packages are experimental. The Mac build has been tested on macOS 27.0.1. Interactive use on 27.3 still needs verification. Support varies by editor.
 

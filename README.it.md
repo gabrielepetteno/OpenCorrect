@@ -6,14 +6,14 @@
 
 Scrivi `voglio anch` e premi **Spazio** quando **anche** è evidenziato. Dopo `Buona ` puoi scegliere **giornata**, **serata** o **fortuna**. Il motore lavora sul dispositivo senza account, chiavi API o servizi cloud.
 
-## Scarica OpenCorrect 2.0 Preview 3
+## Scarica OpenCorrect 2.0
 
 | Sistema | Download | Prima di installare |
 | --- | --- | --- |
-| Windows 10 o 11 x64 | [Installer per Windows (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore e una nuova installazione. [Guida Windows](docs/INSTALL.it.md#windows) |
-| macOS 27 con chip Apple | [Sorgente di input per Mac (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
+| Windows 10 o 11 x64 | [Windows Preview 3 (.exe)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/OpenCorrect-2.0.0-preview.3-Windows-x64-Setup.exe) | Senza firma digitale. Richiede i permessi di amministratore e una nuova installazione. [Guida Windows](docs/INSTALL.it.md#windows) |
+| macOS 27 con chip Apple | [Mac Preview 2 (.zip)](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/OpenCorrect-2.0.0-preview.2-macOS-arm64.zip) | Firma ad hoc, senza Developer ID né notarizzazione Apple. [Guida Mac](docs/INSTALL.it.md#macos) |
 
-[SHA256SUMS.txt](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
+[SHA-256 Mac](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.2/SHA256SUMS.txt) · [SHA-256 Windows](https://github.com/gabrielepetteno/OpenCorrect/releases/download/v2.0.0-preview.3/SHA256SUMS.txt) · [Verifica il download](docs/INSTALL.it.md#verifica) · [Preview 2](https://github.com/gabrielepetteno/OpenCorrect/releases/tag/v2.0.0-preview.2)
 
 Entrambi i pacchetti sono sperimentali. I test su Mac sono stati eseguiti con macOS 27.0.1. La prova interattiva su macOS 27.3 resta da fare. La compatibilità varia da un editor all’altro.
 
